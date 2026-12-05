@@ -1,7 +1,11 @@
 """Behavior tests for the compact SQLite observation store."""
 
+import lzma
+import random
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -279,6 +283,51 @@ class TestObservationSQLite(unittest.TestCase):
         self.assertEqual(row_count, 1)
         self.assertLessEqual(size, 5_000_000)
         self.assertTrue(source_removed)
+
+    def test_size_gate_recompresses_without_changing_observation_bytes(self):
+        from migrate_observations import migrate
+
+        rng = random.Random(741)
+        rows = b"".join(
+            f"2026-01-01,{rng.randrange(10**15)},2026-02-01,note num {i}\n".encode()
+            for i in range(500)
+        )
+        original_csv = b"date,value,vintage_date,operator_note\n" + rows * 8
+        # A short dictionary gives a deterministic oversized legacy-format
+        # payload whose repeated history is beyond the fast encoder's reach.
+        original_payload = lzma.compress(
+            original_csv, filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 4096}]
+        )
+        expected_rows = 500 * 8
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            database = base / "observations.sqlite"
+            store = ObservationSQLiteStore(database)
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute(
+                    "INSERT INTO observations VALUES (?, ?, ?)",
+                    ("cpi", original_payload, expected_rows),
+                )
+            original_size = database.stat().st_size
+            with patch.object(ObservationSQLiteStore, "recompress", side_effect=AssertionError):
+                self.assertEqual(
+                    migrate(base / "missing.csv", database, max_bytes=original_size),
+                    (expected_rows, original_size),
+                )
+
+            cap = original_size // 2
+            rows_after, bytes_after = migrate(
+                base / "missing.csv", database, max_bytes=cap
+            )
+            self.assertEqual(rows_after, expected_rows)
+            self.assertLessEqual(bytes_after, cap)
+            with closing(sqlite3.connect(database)) as connection:
+                payload, stored_count = connection.execute(
+                    "SELECT payload, row_count FROM observations WHERE indicator_key = 'cpi'"
+                ).fetchone()
+            self.assertEqual(stored_count, expected_rows)
+            self.assertEqual(lzma.decompress(payload), original_csv)
+            self.assertEqual(len(store.read_indicator("cpi")), expected_rows)
 
     def test_repeated_migration_never_replaces_a_populated_sqlite_store(self):
         with tempfile.TemporaryDirectory() as temp_dir:

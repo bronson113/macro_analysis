@@ -50,6 +50,13 @@ def migrate(
         raise RuntimeError(f"SQLite integrity check failed for {database}")
     database_bytes = database.stat().st_size
     if database_bytes > max_bytes:
+        # An ordinary update favors faster compression. Before rejecting an
+        # otherwise valid ledger, try a stronger pass without dropping vintages.
+        store.recompress()
+        if store.integrity_check() != "ok":
+            raise RuntimeError(f"SQLite integrity check failed for {database}")
+        database_bytes = database.stat().st_size
+    if database_bytes > max_bytes:
         raise RuntimeError(
             f"Observation SQLite store is too large: {database_bytes} bytes "
             f"(maximum {max_bytes})"

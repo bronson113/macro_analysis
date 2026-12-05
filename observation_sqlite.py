@@ -157,6 +157,26 @@ class ObservationSQLiteStore:
             connection.commit()
         return row_count
 
+    def recompress(self) -> None:
+        """Repack oversized ledgers losslessly, keeping the existing XZ format."""
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                "SELECT indicator_key, payload FROM observations"
+            ).fetchall()
+            for indicator_key, payload in rows:
+                # Recompress the original CSV bytes rather than reserializing a
+                # frame, which could change numeric formatting or missing values.
+                compact = lzma.compress(
+                    lzma.decompress(payload), preset=6 | lzma.PRESET_EXTREME
+                )
+                if len(compact) < len(payload):
+                    connection.execute(
+                        "UPDATE observations SET payload = ? WHERE indicator_key = ?",
+                        (compact, indicator_key),
+                    )
+            connection.commit()
+
     def integrity_check(self) -> Optional[str]:
         with closing(self._connect()) as connection:
             row = connection.execute("PRAGMA integrity_check").fetchone()
