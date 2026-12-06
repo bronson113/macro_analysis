@@ -1,4 +1,4 @@
-# Weekly Macro Digest (Dec 05 – Dec 05, 2026)
+# Weekly Macro Digest (Dec 05 – Dec 06, 2026)
 *Automated Weekly Synthesis & Institutional Research Framework (Defiant Gatekeeper)*
 > Deterministic outputs are research heuristics, not trade instructions or a validated strategy. WATCH and AVOID indicate research priority only.
 
@@ -15,9 +15,9 @@
 
 - **Quadrant:** `Situation 0: No Actionable Macro Quadrant (Gated / Insufficient Data)`.
 - **Policy level:** `NEUTRAL`. This stance measures the nominal policy rate minus core PCE inflation minus the estimated neutral real rate (r-star). Neutral means the gap is within ±0.50 percentage points; it does not mean nominal interest rates are low. Unavailable means the required evidence cannot support a classification.
-- **Nominal policy rate (DFF):** `3.890%` at the week end (`2026-12-05`).
+- **Nominal policy rate (DFF):** `3.890%` at the week end (`2026-12-06`).
 - **Reserve-liquidity level:** `SCARCE`. Normalized reserve liquidity at `17.52% of GDP` (historical percentile: `12.1th`).
-- **Week timeframe:** 2026-12-05 to 2026-12-05 (1 captured trading sessions).
+- **Week timeframe:** 2026-12-05 to 2026-12-06 (2 captured trading sessions).
 
 ---
 
@@ -38,9 +38,9 @@
 
 ## 2. Weekly Indicator Movements (Start vs. End of Week)
 
-Comparison of market and macroeconomic indicators from **2026-12-05** to **2026-12-05**:
+Comparison of market and macroeconomic indicators from **2026-12-05** to **2026-12-06**:
 
-| Category / Indicator | Start of Week (2026-12-05) | End of Week (2026-12-05) | Weekly Change (Δ) | Description / Direction |
+| Category / Indicator | Start of Week (2026-12-05) | End of Week (2026-12-06) | Weekly Change (Δ) | Description / Direction |
 | :--- | :--- | :--- | :--- | :--- |
 | **Reserve Liquidity Proxy** | `$5,792.60 B` | `$5,792.60 B` | `$+0.00 B` | Direction: Neutral |
 | **Fed Total Assets** | `$6,737.77 B` | `$6,737.77 B` | `$+0.00 B` | Balance Sheet Size |
@@ -58,7 +58,7 @@ Comparison of market and macroeconomic indicators from **2026-12-05** to **2026-
 | **Gold** | `$3,783.30` | `$3,783.30` | `+0.00%` | Monetary Hedge / Safe Haven |
 | **Copper** | `$5.58` | `$5.58` | `+0.00%` | Industrial Demand Gauge |
 | **Shiller P/E Ratio** | `38.21` | `38.21` | `+0.00` | Long-Term Equity Multiple |
-| **CNN Fear & Greed Index** | `39.83` | `39.83` | `+0.00` | Retail Sentiment Overlay |
+| **CNN Fear & Greed Index** | `39.83` | `39.86` | `+0.03` | Retail Sentiment Overlay |
 
 ---
 
@@ -80,22 +80,22 @@ Weekly changes across the banking reserve heuristic (`Fed Total Assets - TGA Bal
 
 Significant macroeconomic, central bank, and sector developments captured across the week:
 
-- **2026-12-05** — *[Federal Reserve & Liquidity]* **Fed rate hike seen next week, with two on tap in 2027 - Reuters**
+- **2026-12-06** — *[Federal Reserve & Liquidity]* **The Federal Reserve updates its interest rate policy amid inflation and home sales reports this week - AP News**
+  > The Federal Reserve updates its interest rate policy amid inflation and home sales reports this week&nbsp;&nbsp;AP News
+- **2026-12-06** — *[Federal Reserve & Liquidity]* **Federal Reserve: A December Rate Hike Looks Almost Certain. Here's How I'm Investing Through It. - Nasdaq**
+  > Federal Reserve: A December Rate Hike Looks Almost Certain. Here's How I'm Investing Through It.&nbsp;&nbsp;Nasdaq
+- **2026-12-06** — *[Federal Reserve & Liquidity]* **Fed rate hike seen next week, with two on tap in 2027 - Reuters**
   > Fed rate hike seen next week, with two on tap in 2027&nbsp;&nbsp;Reuters
-- **2026-12-05** — *[Federal Reserve & Liquidity]* **Federal Reserve raises interest rates for the 1st time since 2023 - ABC News - Breaking News, Latest News and Videos**
+- **2026-12-06** — *[Federal Reserve & Liquidity]* **Federal Reserve raises interest rates for the 1st time since 2023 - ABC News - Breaking News, Latest News and Videos**
   > Federal Reserve raises interest rates for the 1st time since 2023&nbsp;&nbsp;ABC News - Breaking News, Latest News and Videos
-- **2026-12-05** — *[Federal Reserve & Liquidity]* **Building, disrupting, defending: Corey Thomas on tech today - Federal Reserve Bank of Boston**
-  > Building, disrupting, defending: Corey Thomas on tech today&nbsp;&nbsp;Federal Reserve Bank of Boston
-- **2026-12-05** — *[Federal Reserve & Liquidity]* **Gold’s recovery faces a critical test as the Fed and inflation take center stage - Kitco**
-  > Gold’s recovery faces a critical test as the Fed and inflation take center stage&nbsp;&nbsp;Kitco
-- **2026-12-05** — *[Inflation & Prices]* **Consumer Price Index, New York-Newark-Jersey City — October 2026 - Bureau of Labor Statistics (.gov)**
+- **2026-12-06** — *[Inflation & Prices]* **Consumer Price Index, New York-Newark-Jersey City — October 2026 - Bureau of Labor Statistics (.gov)**
   > Consumer Price Index, New York-Newark-Jersey City — October 2026&nbsp;&nbsp;Bureau of Labor Statistics (.gov)
-- **2026-12-05** — *[Inflation & Prices]* **Consumer prices rose 0.4% in October, more than expected, complicating Fed's inflation fight - CNBC**
+- **2026-12-06** — *[Inflation & Prices]* **Consumer prices rose 0.4% in October, more than expected, complicating Fed's inflation fight - CNBC**
   > Consumer prices rose 0.4% in October, more than expected, complicating Fed's inflation fight&nbsp;&nbsp;CNBC
-- **2026-12-05** — *[Inflation & Prices]* **What is CPI and the CPI inflation rate? - Fidelity Investments**
+- **2026-12-06** — *[Inflation & Prices]* **Consumer Prices, OECD - Updated: 3 December 2026 - OECD**
+  > Consumer Prices, OECD - Updated: 3 December 2026&nbsp;&nbsp;OECD
+- **2026-12-06** — *[Inflation & Prices]* **What is CPI and the CPI inflation rate? - Fidelity Investments**
   > What is CPI and the CPI inflation rate?&nbsp;&nbsp;Fidelity Investments
-- **2026-12-05** — *[Inflation & Prices]* **US consumer prices rise briskly for third straight month - Reuters**
-  > US consumer prices rise briskly for third straight month&nbsp;&nbsp;Reuters
 
 ---
 

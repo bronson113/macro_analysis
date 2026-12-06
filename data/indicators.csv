@@ -1,51 +1,51 @@
 key,name,source,category,frequency,unit,last_updated
-fed_total_assets,Fed Total Assets (Millions of USD),FRED,Federal Reserve & Liquidity,weekly,millions,2026-12-05T10:58:20.428689
-reverse_repo,Overnight Reverse Repo (Billions of USD),FRED,Federal Reserve & Liquidity,daily,billions,2026-12-05T10:58:34.728537
-tga_balance,Treasury General Account (Millions of USD),FRED,Federal Reserve & Liquidity,weekly,millions,2026-12-05T10:58:30.902564
-effr,Daily Effective Federal Funds Rate (%),FRED,Federal Reserve & Liquidity,daily,percent,2026-12-05T10:58:25.315047
-dff,Daily Effective Federal Funds Rate (%),FRED,Federal Reserve & Liquidity,daily,percent,2026-12-05T10:58:41.570306
-m2_money_supply,M2 Money Supply (Billions of USD),FRED,Federal Reserve & Liquidity,monthly,,2026-12-05T10:58:21.761331
-bank_deposits,"Deposits, All Commercial Banks (Billions)",FRED,Federal Reserve & Liquidity,weekly,,2026-12-05T10:58:19.898229
-treasury_10y,10-Year Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-05T10:58:23.462958
-treasury_2y,2-Year Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-05T10:58:27.078359
-treasury_3m,3-Month Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-05T10:58:36.801509
-treasury_30y,30-Year Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-05T10:58:19.898229
-spread_10y_2y,10-Year minus 2-Year Treasury Spread (%),FRED,Rates & Yield Curve,daily,,2026-12-05T10:58:28.779083
-spread_10y_3m,10-Year minus 3-Month Treasury Spread (%),FRED,Rates & Yield Curve,daily,,2026-12-05T10:58:30.521867
-high_yield_oas,ICE BofA US High Yield Option-Adjusted Spread (%),FRED,Credit & Financial Conditions,daily,,2026-12-05T10:58:32.185015
-invest_grade_oas,ICE BofA AAA US Corporate Option-Adjusted Spread (%),FRED,Credit & Financial Conditions,daily,,2026-12-05T10:58:31.449008
-ccc_below_oas,ICE BofA CCC & Lower US High Yield OAS (%),FRED,Credit & Financial Conditions,daily,,2026-12-05T10:58:19.898229
-chicago_fed_nfci,Chicago Fed National Financial Conditions Index,FRED,Federal Reserve & Liquidity,weekly,,2026-12-05T10:58:32.716536
-nonfarm_payrolls,Total Nonfarm Payroll Employment (Thousands),FRED,Labor Market,monthly,,2026-12-05T10:58:35.171932
-unemployment_rate,Unemployment Rate (%),FRED,Labor Market,monthly,,2026-12-05T10:58:41.654653
-initial_claims,Initial Jobless Claims,FRED,Labor Market,weekly,,2026-12-05T10:58:35.079414
-continued_claims,Continued Jobless Claims,FRED,Labor Market,weekly,,2026-12-05T10:58:19.898229
-wage_growth,Average Hourly Earnings of All Employees ($/hr),FRED,Labor Market,monthly,,2026-12-05T10:58:19.898229
-job_openings,JOLTS Total Job Openings (Thousands),FRED,Labor Market,monthly,,2026-12-05T10:58:19.898229
-cpi,Consumer Price Index All Urban Consumers,FRED,Inflation,monthly,,2026-12-05T10:58:41.885187
-core_cpi,Core CPI (Less Food and Energy),FRED,Inflation,monthly,,2026-12-05T10:58:19.898229
-pce,Personal Consumption Expenditures Price Index,FRED,Inflation,monthly,,2026-12-05T10:58:19.898229
-core_pce,Core PCE Price Index,FRED,Inflation,monthly,index,2026-12-05T10:58:36.886751
-breakeven_5y,5-Year Breakeven Inflation Rate (%),FRED,Inflation,daily,,2026-12-05T10:58:38.573885
-breakeven_10y,10-Year Breakeven Inflation Rate (%),FRED,Inflation,daily,,2026-12-05T10:58:43.548861
+fed_total_assets,Fed Total Assets (Millions of USD),FRED,Federal Reserve & Liquidity,weekly,millions,2026-12-06T00:36:58.605238
+reverse_repo,Overnight Reverse Repo (Billions of USD),FRED,Federal Reserve & Liquidity,daily,billions,2026-12-06T00:37:11.758073
+tga_balance,Treasury General Account (Millions of USD),FRED,Federal Reserve & Liquidity,weekly,millions,2026-12-06T00:37:04.299654
+effr,Daily Effective Federal Funds Rate (%),FRED,Federal Reserve & Liquidity,daily,percent,2026-12-06T00:37:16.885915
+dff,Daily Effective Federal Funds Rate (%),FRED,Federal Reserve & Liquidity,daily,percent,2026-12-06T00:37:09.850564
+m2_money_supply,M2 Money Supply (Billions of USD),FRED,Federal Reserve & Liquidity,monthly,,2026-12-06T00:36:59.613149
+bank_deposits,"Deposits, All Commercial Banks (Billions)",FRED,Federal Reserve & Liquidity,weekly,,2026-12-06T00:36:58.241859
+treasury_10y,10-Year Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-06T00:37:01.018412
+treasury_2y,2-Year Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-06T00:37:02.584314
+treasury_3m,3-Month Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-06T00:37:04.035361
+treasury_30y,30-Year Treasury Constant Maturity Rate (%),FRED,Rates & Yield Curve,daily,,2026-12-06T00:36:58.241859
+spread_10y_2y,10-Year minus 2-Year Treasury Spread (%),FRED,Rates & Yield Curve,daily,,2026-12-06T00:37:13.612227
+spread_10y_3m,10-Year minus 3-Month Treasury Spread (%),FRED,Rates & Yield Curve,daily,,2026-12-06T00:37:05.555638
+high_yield_oas,ICE BofA US High Yield Option-Adjusted Spread (%),FRED,Credit & Financial Conditions,daily,,2026-12-06T00:37:05.905781
+invest_grade_oas,ICE BofA AAA US Corporate Option-Adjusted Spread (%),FRED,Credit & Financial Conditions,daily,,2026-12-06T00:37:06.259214
+ccc_below_oas,ICE BofA CCC & Lower US High Yield OAS (%),FRED,Credit & Financial Conditions,daily,,2026-12-06T00:36:58.241859
+chicago_fed_nfci,Chicago Fed National Financial Conditions Index,FRED,Federal Reserve & Liquidity,weekly,,2026-12-06T00:37:06.536486
+nonfarm_payrolls,Total Nonfarm Payroll Employment (Thousands),FRED,Labor Market,monthly,,2026-12-06T00:37:06.603380
+unemployment_rate,Unemployment Rate (%),FRED,Labor Market,monthly,,2026-12-06T00:37:06.668447
+initial_claims,Initial Jobless Claims,FRED,Labor Market,weekly,,2026-12-06T00:37:08.072927
+continued_claims,Continued Jobless Claims,FRED,Labor Market,weekly,,2026-12-06T00:36:58.241859
+wage_growth,Average Hourly Earnings of All Employees ($/hr),FRED,Labor Market,monthly,,2026-12-06T00:36:58.241859
+job_openings,JOLTS Total Job Openings (Thousands),FRED,Labor Market,monthly,,2026-12-06T00:36:58.241859
+cpi,Consumer Price Index All Urban Consumers,FRED,Inflation,monthly,,2026-12-06T00:37:07.799614
+core_cpi,Core CPI (Less Food and Energy),FRED,Inflation,monthly,,2026-12-06T00:36:58.241859
+pce,Personal Consumption Expenditures Price Index,FRED,Inflation,monthly,,2026-12-06T00:36:58.241859
+core_pce,Core PCE Price Index,FRED,Inflation,monthly,index,2026-12-06T00:37:11.824598
+breakeven_5y,5-Year Breakeven Inflation Rate (%),FRED,Inflation,daily,,2026-12-06T00:37:14.999370
+breakeven_10y,10-Year Breakeven Inflation Rate (%),FRED,Inflation,daily,,2026-12-06T00:37:18.280655
 gdp,Real Gross Domestic Product (Billions),FRED,Economic Growth,quarterly,,2026-08-15T11:34:33.331157
-retail_sales,Advance Retail Sales (Millions),FRED,Economic Growth,monthly,,2026-12-05T10:58:19.898229
-industrial_production,Industrial Production Index,FRED,Economic Growth,monthly,,2026-12-05T10:58:19.898229
-housing_starts,Housing Starts: Total New Privately Owned,FRED,Economic Growth,monthly,,2026-12-05T10:58:43.626533
-sp500,SP500 (^GSPC),YAHOO,Market Prices,daily,,2026-12-05T10:58:46.142791
-nasdaq,NASDAQ (^IXIC),YAHOO,Market Prices,daily,,2026-12-05T10:58:19.898229
-vix,VIX (^VIX),YAHOO,Market Prices,daily,,2026-12-05T10:58:46.345110
-dxy,DXY (DX-Y.NYB),YAHOO,Market Prices,daily,,2026-12-05T10:58:46.048441
-crude_oil,CRUDE_OIL (CL=F),YAHOO,Market Prices,daily,,2026-12-05T10:58:46.179500
-gold,GOLD (GC=F),YAHOO,Market Prices,daily,,2026-12-05T10:58:45.976834
-copper,COPPER (HG=F),YAHOO,Market Prices,daily,,2026-12-05T10:58:46.211136
-hyg_etf,HYG_ETF (HYG),YAHOO,Market Prices,daily,,2026-12-05T10:58:19.898229
-lqd_etf,LQD_ETF (LQD),YAHOO,Market Prices,daily,,2026-12-05T10:58:19.898229
-treasury_20y_etf,TREASURY_20Y_ETF (TLT),YAHOO,Market Prices,daily,,2026-12-05T10:58:19.898229
-cnn_fear_greed_index,CNN Fear & Greed Index,CNN,Market Sentiment,daily,,2026-12-05T10:58:46.397942
-shiller_pe,Shiller PE Ratio,Multpl,Market Valuation,daily,,2026-12-05T10:58:19.898229
-iorb,Interest on Reserve Balances (%),FRED,Economic Growth,daily,percent,2026-12-05T10:58:39.609207
-sofr,Secured Overnight Financing Rate (%),FRED,Economic Growth,daily,percent,2026-12-05T10:58:21.670427
-nominal_gdp,Nominal Gross Domestic Product (Billions of USD),FRED,Economic Growth,quarterly,billions,2026-12-05T10:58:39.656411
-real_gdp,Real Gross Domestic Product (Billions of Chained 2017 Dollars),FRED,Economic Growth,quarterly,billions,2026-12-05T10:58:19.898229
-rstar,Holston-Laubach-Williams Natural Rate of Interest,NY Fed HLW,Federal Reserve & Liquidity,quarterly,percent,2026-12-05T10:58:44.993667
+retail_sales,Advance Retail Sales (Millions),FRED,Economic Growth,monthly,,2026-12-06T00:36:58.241859
+industrial_production,Industrial Production Index,FRED,Economic Growth,monthly,,2026-12-06T00:36:58.241859
+housing_starts,Housing Starts: Total New Privately Owned,FRED,Economic Growth,monthly,,2026-12-06T00:37:15.159534
+sp500,SP500 (^GSPC),YAHOO,Market Prices,daily,,2026-12-06T00:37:21.110865
+nasdaq,NASDAQ (^IXIC),YAHOO,Market Prices,daily,,2026-12-06T00:36:58.241859
+vix,VIX (^VIX),YAHOO,Market Prices,daily,,2026-12-06T00:37:21.906179
+dxy,DXY (DX-Y.NYB),YAHOO,Market Prices,daily,,2026-12-06T00:37:21.164489
+crude_oil,CRUDE_OIL (CL=F),YAHOO,Market Prices,daily,,2026-12-06T00:37:21.057494
+gold,GOLD (GC=F),YAHOO,Market Prices,daily,,2026-12-06T00:37:21.197746
+copper,COPPER (HG=F),YAHOO,Market Prices,daily,,2026-12-06T00:37:21.360547
+hyg_etf,HYG_ETF (HYG),YAHOO,Market Prices,daily,,2026-12-06T00:36:58.241859
+lqd_etf,LQD_ETF (LQD),YAHOO,Market Prices,daily,,2026-12-06T00:36:58.241859
+treasury_20y_etf,TREASURY_20Y_ETF (TLT),YAHOO,Market Prices,daily,,2026-12-06T00:36:58.241859
+cnn_fear_greed_index,CNN Fear & Greed Index,CNN,Market Sentiment,daily,,2026-12-06T00:37:22.097837
+shiller_pe,Shiller PE Ratio,Multpl,Market Valuation,daily,,2026-12-06T00:36:58.241859
+iorb,Interest on Reserve Balances (%),FRED,Economic Growth,daily,percent,2026-12-06T00:37:07.717412
+sofr,Secured Overnight Financing Rate (%),FRED,Economic Growth,daily,percent,2026-12-06T00:36:59.547814
+nominal_gdp,Nominal Gross Domestic Product (Billions of USD),FRED,Economic Growth,quarterly,billions,2026-12-06T00:37:11.888661
+real_gdp,Real Gross Domestic Product (Billions of Chained 2017 Dollars),FRED,Economic Growth,quarterly,billions,2026-12-06T00:36:58.241859
+rstar,Holston-Laubach-Williams Natural Rate of Interest,NY Fed HLW,Federal Reserve & Liquidity,quarterly,percent,2026-12-06T00:37:19.034787
