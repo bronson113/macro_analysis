@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from consensus import NewYorkFedSMEProvider, interpret_consensus, parse_sme_frame
 
@@ -235,7 +236,9 @@ def test_ny_fed_sme_parser_accepts_official_release_layout():
         ]
     )
 
-    records = parse_sme_frame(frame, source_url="https://example.test/jun-2026-data.xlsx")
+    records = parse_sme_frame(
+        frame, source_url="https://example.test/jun-2026-data.xlsx", available_from="2026-07-10"
+    )
 
     assert len(records) == 1
     assert records[0]["horizon_months"] == 6
@@ -267,7 +270,9 @@ def test_ny_fed_sme_parser_prefers_combined_panel_when_present():
         ]
     )
 
-    records = parse_sme_frame(frame, source_url="https://example.test/sme.xlsx")
+    records = parse_sme_frame(
+        frame, source_url="https://example.test/sme.xlsx", available_from="2026-07-10"
+    )
 
     assert records[0]["expected_dff"] == 3.63
     assert records[0]["parsing_status"] == "OK"
@@ -279,3 +284,30 @@ def test_ny_fed_sme_parser_prefers_combined_panel_when_present():
     )
     provided = provider.get_records()
     assert provided[0]["source_url"] == "https://example.test/jul-data.xlsx"
+
+def test_october_workbook_uses_results_availability_and_keeps_distinct_targets():
+    url = "https://www.newyorkfed.org/medialibrary/media/markets/survey/2026/oct-2026-data.xlsx"
+    common = {
+        "survey_release_date": "2026-10-14", "survey_due_date": "2026-10-19",
+        "aggregation": "pctl50", "panel_type": "Combined",
+    }
+    frame = pd.DataFrame([
+        {**common, "subject": "fed_funds_target_range", "horizon": "Apr. 27-28 2027",
+         "horizon_date": "2027-04-28", "aggregation_value": 0.0438},
+        {**common, "subject": "fed_assets_total_assets", "horizon": "2026 Q4",
+         "horizon_date": "2026-11-15", "aggregation_value": 6802},
+    ])
+    with pytest.raises(ValueError, match="no supported"):
+        parse_sme_frame(frame, source_url=url)
+    records = parse_sme_frame(frame, source_url=url, available_from="2026-11-19")
+    legacy = {**records[0], "publication_date": pd.Timestamp("2026-10-14")}
+    result = interpret_consensus([legacy, *records], 4, 6600, "2026-11-17")
+    assert result["quality"] == "UNAVAILABLE"
+    assert result["blocks_quadrant"] is False
+    result = interpret_consensus(records, 4, 6600, "2026-11-19")
+    assert result["publication_date"] == pd.Timestamp("2026-11-19")
+    assert result["expected_dff"] == 4.38
+    assert result["expected_fed_assets"] == 6802
+    rate, assets = result["metrics"]
+    assert (rate["target_date"], rate["horizon_months"]) == (pd.Timestamp("2027-04-28"), 6)
+    assert (assets["period"], assets["horizon_months"]) == ("2026 Q4", 1)

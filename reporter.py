@@ -845,13 +845,24 @@ Momentum is a separate overlay and does not change the current level-based quadr
         consensus_quality = self._first_value(consensus.get("quality"), "UNAVAILABLE")
         consensus_reasons = self._list_value(consensus.get("reasons"))
         consensus_reason_text = "; ".join(md_cell(reason) for reason in consensus_reasons) or "None reported"
+        def forecast_timing(metric_name: str) -> str:
+            metric_data = next(
+                (item for item in self._list_value(consensus.get("metrics"))
+                 if isinstance(item, dict) and item.get("metric") == metric_name),
+                {},
+            )
+            target = metric_data.get("period") or self._date_value(metric_data.get("target_date"))
+            horizon = metric_data.get("horizon_months")
+            horizon_label = "N/A" if horizon is None else f"{horizon} {'month' if horizon == 1 else 'months'}"
+            return f"target: `{md_cell(target)}`; horizon: `{horizon_label}`"
+
         consensus_md = f"""
 ## Consensus
 
 Market consensus is a forward-looking overlay and never changes the current quadrant.
-- **Policy consensus:** `{md_cell(self._first_value(consensus.get('policy_direction'), consensus.get('policy'), 'N/A'))}`; expected DFF `{fmt_num(consensus.get('expected_dff'), ':,.3f', ' pp')}`.
-- **Fed balance-sheet consensus:** `{md_cell(self._first_value(consensus.get('balance_sheet_direction'), consensus.get('balance_sheet'), 'N/A'))}`; expected Fed assets `{fmt_num(consensus.get('expected_fed_assets'), ':,.2f', ' B')}`.
-- **Survey reference/publication:** `{self._date_value(self._first_value(consensus.get('survey_reference_date'), consensus.get('reference_date'), consensus.get('selected_survey_date'), consensus.get('survey_date')))}` / `{self._date_value(consensus.get('publication_date'))}`; target date: `{self._date_value(self._first_value(consensus.get('selected_target_date'), consensus.get('target_date')))}`; horizon: `{md_cell(consensus.get('selected_horizon_months') or consensus.get('horizon_months') or 'N/A')}` months; quality: `{md_cell(consensus_quality)}`.
+- **Policy consensus:** `{md_cell(self._first_value(consensus.get('policy_direction'), consensus.get('policy'), 'N/A'))}`; expected Fed funds target or midpoint `{fmt_num(consensus.get('expected_dff'), ':,.3f', '%')}`; {forecast_timing('FED_FUNDS_RATE')}.
+- **Fed balance-sheet consensus:** `{md_cell(self._first_value(consensus.get('balance_sheet_direction'), consensus.get('balance_sheet'), 'N/A'))}`; expected Fed assets `{fmt_num(consensus.get('expected_fed_assets'), ':,.2f', ' B')}`; {forecast_timing('FED_BALANCE_SHEET_ASSETS')}.
+- **Survey reference/results available from:** `{self._date_value(self._first_value(consensus.get('survey_reference_date'), consensus.get('reference_date'), consensus.get('selected_survey_date'), consensus.get('survey_date')))}` / `{self._date_value(consensus.get('publication_date'))}`; quality: `{md_cell(consensus_quality)}`.
 - **Metric / unit:** `{md_cell(consensus.get('metric') or 'N/A')}` / `{md_cell(consensus.get('unit') or 'N/A')}`; parsing status: `{md_cell(consensus.get('parsing_status') or 'N/A')}`; provider: `{md_cell(consensus.get('provider') or 'N/A')}`.
 - **Source URL:** `{md_cell(consensus.get('source_url') or 'N/A')}`.
 - **Consensus reasons:** {consensus_reason_text}.

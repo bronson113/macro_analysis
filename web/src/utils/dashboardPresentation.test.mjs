@@ -36,9 +36,15 @@ const fixture = {
     consensus: {
       quality: 'OK',
       selected_survey_date: '2026-07-01',
-      publication_date: '2026-07-10',
+      publication_date: '2026-07-10T00:00:00',
       selected_target_date: '2027-01-01',
       selected_horizon_months: 6,
+      expected_dff: 4.38,
+      expected_fed_assets: 6802,
+      metrics: [
+        { metric: 'FED_FUNDS_RATE', target_date: '2027-01-01 00:00:00', horizon_months: 6 },
+        { metric: 'FED_BALANCE_SHEET_ASSETS', period: '2026 Q4', horizon_months: 1 },
+      ],
       metric: 'FED_FUNDS_RATE_AND_FED_BALANCE_SHEET_ASSETS',
       unit: 'percent_and_billions_usd',
       source_url: 'https://www.newyorkfed.org/sme',
@@ -61,8 +67,10 @@ test('presents level state separately from momentum and consensus', () => {
   assert.equal(view.sections[0].value.includes('Restrictive + Abundant'), true);
   assert.equal(view.sections[1].value.includes('Deteriorating'), true);
   const consensus = view.sections.find(section => section.label === 'Consensus');
-  assert.equal(consensus.details.find(item => item.label === 'Publication date').value, '2026-07-10');
-  assert.equal(consensus.details.find(item => item.label === 'Horizon').value, '6 months');
+  assert.equal(consensus.details.find(item => item.label === 'Results available from').value, '2026-07-10');
+  assert.equal(consensus.details.find(item => item.label === 'Fed funds forecast target / horizon').value, '2027-01-01 · 6 months');
+  assert.equal(consensus.details.find(item => item.label === 'Fed assets forecast target / horizon').value, '2026 Q4 · 1 month');
+  assert.equal(consensus.details.some(item => item.label === 'Target date'), false);
   assert.equal(consensus.details.find(item => item.label === 'Source URL').value, 'https://www.newyorkfed.org/sme');
 });
 
@@ -111,7 +119,7 @@ test('renders stale or unavailable consensus metadata and data-quality reasons',
 
   const consensus = view.sections.find(section => section.label === 'Consensus');
   assert.equal(consensus.value.includes('Stale'), true);
-  assert.equal(consensus.details.find(item => item.label === 'Publication date').value, '2026-01-01');
+  assert.equal(consensus.details.find(item => item.label === 'Results available from').value, '2026-01-01');
   assert.equal(consensus.details.find(item => item.label === 'Parsing status').value, 'UNAVAILABLE');
   assert.equal(
     consensus.details.find(item => item.label === 'Consensus reasons').value,

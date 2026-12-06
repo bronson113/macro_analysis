@@ -253,6 +253,30 @@ class TestStorageResilience(unittest.TestCase):
         assert records[0]["source_url"].endswith("/sme")
         assert records[0]["parsing_status"] == "OK"
 
+    def test_consensus_rereads_keep_first_availability_without_backdating_revisions(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            storage = temp_storage(Path(tmp_dir))
+            row = {
+                "survey_date": "2026-10-14",
+                "publication_date": "2026-11-19",
+                "target_date": "2027-04-28",
+                "horizon_months": 6,
+                "metric": "FED_FUNDS_RATE_AND_FED_BALANCE_SHEET_ASSETS",
+                "source_url": "https://www.newyorkfed.org/markets/oct-2026-data.xlsx",
+                "expected_dff": 4.38,
+                "expected_fed_assets": 6802.0,
+            }
+            storage.save_consensus_records([row])
+            storage.save_consensus_records([{**row, "publication_date": "2026-11-20"}])
+            storage.save_consensus_records([
+                {**row, "publication_date": "2026-11-22", "expected_dff": 4.40}
+            ])
+            assert storage.get_consensus_records(as_of="2026-11-17") == []
+            before_revision = storage.get_consensus_records(as_of="2026-11-21")
+            assert [r["publication_date"] for r in before_revision] == [pd.Timestamp("2026-11-19")]
+            assert before_revision[0]["expected_dff"] == 4.38
+            assert [r["expected_dff"] for r in storage.get_consensus_records(as_of="2026-11-22")] == [4.38, 4.40]
+
     def test_legacy_observation_without_vintage_is_excluded_from_strict_as_of_reads(self):
         """Unknown legacy availability must not be treated as point-in-time evidence."""
         with tempfile.TemporaryDirectory() as tmp_dir:

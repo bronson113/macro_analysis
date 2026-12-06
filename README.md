@@ -83,7 +83,12 @@ When run, the system generates and maintains local state in the following direct
 - Report policy and liquidity momentum separately at 30 and 90 days. Report
   New York Fed Survey of Market Expectations policy and Fed balance-sheet
   consensus separately; consensus is forward-looking, optional, and never
-  changes the current situation.
+  changes the current situation. Survey reference dates identify when questions
+  went out, not when answers became public. If an official workbook has no
+  results-publication date, it is eligible from the UTC day after it was first
+  downloaded. The four existing vintages use the first archived daily report
+  showing those values (Aug 16, Aug 21, Oct 9 and Nov 19, 2026), not an exact
+  NY Fed publication timestamp. Rate and asset forecasts show their own targets.
 - The reserve-liquidity proxy (`Fed assets - TGA - ON RRP`, normalized by
   nominal GDP) is a research heuristic, not broad money or proof of QE. The
   skill and dashboard require freshness, history coverage, units, and
