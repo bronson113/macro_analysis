@@ -365,6 +365,20 @@ function buildConsensusSection({ consensus }) {
     ? `Policy ${titleCase(policyDirection)} · Fed balance-sheet ${titleCase(balanceSheetDirection)} · Quality ${qualityLabel}`
     : `${qualityLabel} · optional overlay; current state unchanged`;
 
+  // These timestamps are calendar dates, not local-time instants.
+  const surveyDate = (value) =>
+    String(value ?? '').match(/^\d{4}-\d{2}-\d{2}/)?.[0] || formatDateValue(value);
+  const metrics = Array.isArray(consensus.metrics) ? consensus.metrics : [];
+  const timing = (metricName) => {
+    const metric = metrics.find(item => item?.metric === metricName);
+    if (!metric) return 'N/A';
+    const target = metric.period || surveyDate(metric.target_date);
+    const horizon = metric.horizon_months;
+    return horizon == null ? target : `${target} · ${horizon} ${horizon === 1 ? 'month' : 'months'}`;
+  };
+  const expected = (numeric, digits, unit) =>
+    numeric == null ? 'N/A' : `${formatNumber(numeric, digits)}${unit}`;
+
   return {
     key: 'consensus',
     label: 'Consensus',
@@ -373,10 +387,12 @@ function buildConsensusSection({ consensus }) {
       detail('Policy consensus', titleCase(policyDirection), CONSENSUS_HELP),
       detail('Fed balance-sheet consensus', titleCase(balanceSheetDirection), CONSENSUS_HELP),
       detail('Survey quality', qualityLabel, CONSENSUS_HELP),
-      detail('Survey date', formatDateValue(firstPresent(consensus.selected_survey_date, consensus.survey_date)), CONSENSUS_HELP),
-      detail('Publication date', formatDateValue(consensus.publication_date), CONSENSUS_HELP),
-      detail('Target date', formatDateValue(firstPresent(consensus.selected_target_date, consensus.target_date)), CONSENSUS_HELP),
-      detail('Horizon', `${formatNumber(firstPresent(consensus.selected_horizon_months, consensus.horizon_months), 0)} months`, CONSENSUS_HELP),
+      detail('Survey date', surveyDate(firstPresent(consensus.selected_survey_date, consensus.survey_date)), CONSENSUS_HELP),
+      detail('Results available from', surveyDate(consensus.publication_date), CONSENSUS_HELP),
+      detail('Expected Fed funds target or midpoint', expected(consensus.expected_dff, 2, '%'), CONSENSUS_HELP),
+      detail('Fed funds forecast target / horizon', timing('FED_FUNDS_RATE'), CONSENSUS_HELP),
+      detail('Expected Fed assets', expected(consensus.expected_fed_assets, 2, ' B'), CONSENSUS_HELP),
+      detail('Fed assets forecast target / horizon', timing('FED_BALANCE_SHEET_ASSETS'), CONSENSUS_HELP),
       detail('Metric / unit', `${firstPresent(consensus.metric, 'N/A')} / ${firstPresent(consensus.unit, 'N/A')}`, CONSENSUS_HELP),
       detail('Parsing status', firstPresent(consensus.parsing_status, 'N/A'), CONSENSUS_HELP),
       detail('Source URL', firstPresent(consensus.source_url, 'N/A'), CONSENSUS_HELP),

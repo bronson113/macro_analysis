@@ -915,17 +915,42 @@ class MacroStorage:
         incoming = pd.DataFrame(rows, columns=CONSENSUS_COLUMNS)
 
         def save(existing: pd.DataFrame) -> pd.DataFrame:
-            return self._upsert_rows(
-                existing,
-                incoming,
-                [
-                    "survey_reference_date",
-                    "publication_date",
-                    "target_date",
-                    "horizon_months",
-                    "metric",
-                ],
-            )
+            key = ["survey_reference_date", "target_date", "horizon_months", "metric", "source_url"]
+            payload = ["expected_dff", "expected_fed_assets", "median_value", "unit", "metrics_json"]
+            # Identical daily downloads retain their earliest observed availability.
+            # A changed payload gets its own date instead of rewriting history.
+            pending = incoming.copy()
+            if not existing.empty:
+                eligible = existing.loc[
+                    existing["publication_date"].notna()
+                    & (existing["publication_date"] > existing["survey_reference_date"])
+                ].sort_values("publication_date")
+                for index, row in pending.iterrows():
+                    if self._is_missing(row["publication_date"]):
+                        continue
+                    matches = eligible
+                    for column in key:
+                        value = row[column]
+                        if self._is_missing(value):
+                            matches = matches.loc[matches[column].isna()]
+                        else:
+                            matches = matches.loc[matches[column] == value]
+                    if matches.empty:
+                        continue
+                    latest = matches.iloc[-1]
+                    if all(
+                        (self._is_missing(row[column]) and self._is_missing(latest[column]))
+                        or (
+                            not self._is_missing(row[column])
+                            and not self._is_missing(latest[column])
+                            and row[column] == latest[column]
+                        )
+                        for column in payload
+                    ):
+                        pending.at[index, "publication_date"] = min(
+                            row["publication_date"], latest["publication_date"]
+                        )
+            return self._upsert_rows(existing, pending, [*key, "publication_date"])
 
         self._mutate_csv(self._csv_paths["consensus"], "consensus", save)
         return len(rows)

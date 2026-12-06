@@ -12,7 +12,7 @@ import re
 import io
 from datetime import datetime
 from typing import Any, Iterable, Mapping, Optional
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import pandas as pd
 import requests
@@ -149,6 +149,19 @@ def _records_as_dicts(records: Optional[Iterable[Mapping[str, Any]]]) -> list[Ma
         return []
 
 
+def _is_official_workbook(url: Any) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        parsed.hostname in {"newyorkfed.org", "www.newyorkfed.org"}
+        and parsed.path.lower().endswith(".xlsx")
+    )
+
+
 def interpret_consensus(
     records: Optional[Iterable[Mapping[str, Any]]],
     current_dff: Any,
@@ -185,10 +198,14 @@ def interpret_consensus(
             or raw_record.get("survey_reference_date")
         )
         publication_date = _timestamp(
-            raw_record.get("publication_date")
-            or raw_record.get("release_date")
-            or survey_date
+            raw_record.get("publication_date") or raw_record.get("release_date")
         )
+        if _is_official_workbook(raw_record.get("source_url")):
+            # Older stored workbook rows misused the questionnaire date.
+            if publication_date is None or (survey_date is not None and publication_date <= survey_date):
+                continue
+        elif publication_date is None:
+            publication_date = survey_date
         horizon = _horizon_months(raw_record.get("horizon_months"))
         if survey_date is None or publication_date is None:
             continue
@@ -324,6 +341,7 @@ def parse_sme_frame(
     *,
     source_url: str,
     provider: str = "NY Fed Survey of Market Expectations",
+    available_from: Any = None,
 ) -> list[dict[str, Any]]:
     """Normalize an SME fixture or workbook sheet at the storage boundary.
 
@@ -354,8 +372,12 @@ def parse_sme_frame(
         "publication_date",
         "release_date",
         "published_date",
-        "survey_release_date",
     )
+    # The official workbook's survey_release_date is the question distribution
+    # date. It does not tell us when the completed results became public.
+    workbook_layout = column("survey_release_date") is not None or _is_official_workbook(source_url)
+    observed_availability = _timestamp(available_from)
+    period_col = column("horizon")
     target_col = column("target_date", "horizon_date")
     horizon_col = column("horizon_months", "horizon", "months_ahead")
     metric_col = column("metric", "measure", "series")
@@ -378,7 +400,14 @@ def parse_sme_frame(
     grouped: dict[tuple[Any, Any, Any, Any], dict[str, Any]] = {}
     for _, row in frame.iterrows():
         survey_date = _timestamp(row.get(survey_col))
-        publication_date = _timestamp(row.get(publication_col)) if publication_col else survey_date
+        publication_date = _timestamp(row.get(publication_col)) if publication_col else None
+        if workbook_layout:
+            if publication_date is None or (survey_date is not None and publication_date <= survey_date):
+                publication_date = observed_availability
+            if survey_date is not None and publication_date is not None and publication_date <= survey_date:
+                continue
+        elif publication_date is None:
+            publication_date = survey_date
         target_date = _timestamp(row.get(target_col)) if target_col else None
         if survey_date is None or publication_date is None:
             continue
@@ -442,6 +471,11 @@ def parse_sme_frame(
                 "value": median_value if median_value is not None else (expected_dff or expected_assets),
                 "unit": row.get(unit_col) if unit_col else None,
                 "target_date": target_date,
+                **(
+                    {"period": row.get(period_col)}
+                    if period_col and re.fullmatch(r"\d{4} Q[1-4]", str(row.get(period_col)))
+                    else {}
+                ),
                 "horizon_months": int(horizon),
                 "source_url": source_url,
                 "parsing_status": "OK",
@@ -526,10 +560,14 @@ class NewYorkFedSMEProvider:
             if data_url is None:
                 raise ValueError("NY Fed SME landing page did not expose a supported data file")
         content = self.fetch_bytes(data_url)
+        # Reports are date-granular. If we only know when we fetched the file,
+        # allow it from the next UTC day, not from midnight before the fetch.
+        available_from = pd.Timestamp.now(tz="UTC").normalize() + pd.Timedelta(days=1)
         frame = self.read_excel(io.BytesIO(content), sheet_name=0, header=0)
         records = parse_sme_frame(
             frame,
             source_url=data_url,
+            available_from=available_from,
         )
         if as_of is None:
             return records
