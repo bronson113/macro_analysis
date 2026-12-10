@@ -1,19 +1,19 @@
 [
   {
     "week_id": "2026-W50",
-    "date": "2026-12-08",
+    "date": "2026-12-10",
     "start_date": "2026-12-08",
-    "end_date": "2026-12-08",
-    "label": "Dec 08 \u2013 Dec 08, 2026",
-    "trading_days": 1,
-    "path": "digests/weekly_digest_2026-12-08.md",
-    "filename": "weekly_digest_2026-12-08.md",
+    "end_date": "2026-12-10",
+    "label": "Dec 08 \u2013 Dec 10, 2026",
+    "trading_days": 2,
+    "path": "digests/weekly_digest_2026-12-10.md",
+    "filename": "weekly_digest_2026-12-10.md",
     "situation_id": 0,
     "situation_label": "Situation 0: No Actionable Macro Quadrant (Gated / Insufficient Data)",
-    "net_liquidity_change": "$+0.00 B",
-    "sp500_change": "+0.00%",
+    "net_liquidity_change": "$+0.20 B",
+    "sp500_change": "+0.01%",
     "treasury_10y_change": "+0.0 bps",
-    "hy_oas_change": "+0.0 bps"
+    "hy_oas_change": "-3.0 bps"
   },
   {
     "week_id": "2026-W49",
