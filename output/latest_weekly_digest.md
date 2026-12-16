@@ -6,9 +6,9 @@
 ## Notable Summary
 
 - **Regime Stability:** Active quadrant is `Situation 0: No Actionable Macro Quadrant (Gated / Insufficient Data)` throughout the week. Rates stance is `NEUTRAL`, and reserve liquidity is `SCARCE`.
-- **Liquidity Flow:** Weekly reserve liquidity moved `$+0.00 B` (ending at `$5,919.75 B`).
+- **Liquidity Flow:** Weekly reserve liquidity moved `$-9.54 B` (ending at `$5,910.21 B`).
 - **Rates & Yield Curve:** 10Y Treasury yield moved `-2.0 bps` to finish at `4.86%`. The 10Y-2Y spread ended at `+0.17%`.
-- **Credit & Equities:** High Yield OAS moved `+5.0 bps` (at `3.85%`). S&P 500 delivered `-1.30%` over the week with VIX at `25.40 (+0.79 pts)`.
+- **Credit & Equities:** High Yield OAS moved `+11.0 bps` (at `3.91%`). S&P 500 delivered `+0.02%` over the week with VIX at `23.57 (-1.04 pts)`.
 
 ---
 ## Current State
@@ -42,23 +42,23 @@ Comparison of market and macroeconomic indicators from **2026-12-15** to **2026-
 
 | Category / Indicator | Start of Week (2026-12-15) | End of Week (2026-12-16) | Weekly Change (Δ) | Description / Direction |
 | :--- | :--- | :--- | :--- | :--- |
-| **Reserve Liquidity Proxy** | `$5,919.75 B` | `$5,919.75 B` | `$+0.00 B` | Direction: Neutral |
+| **Reserve Liquidity Proxy** | `$5,919.75 B` | `$5,910.21 B` | `$-9.54 B` | Direction: Contracting |
 | **Fed Total Assets** | `$6,743.11 B` | `$6,743.11 B` | `$+0.00 B` | Balance Sheet Size |
 | **Treasury General Account (TGA)** | `$823.02 B` | `$823.02 B` | `$+0.00 B` | Treasury Cash Buffer |
-| **Reverse Repo Facility (RRP)** | `$0.33 B` | `$0.33 B` | `$+0.00 B` | Overnight Cash Drain |
+| **Reverse Repo Facility (RRP)** | `$0.33 B` | `$9.87 B` | `$+9.54 B` | Overnight Cash Drain |
 | **10-Year Treasury Yield** | `4.88%` | `4.86%` | `-2.0 bps` | Benchmark Long Rate |
 | **2-Year Treasury Yield** | `4.74%` | `4.72%` | `-2.0 bps` | Policy Expectations |
 | **10Y – 2Y Yield Spread** | `0.14%` | `0.17%` | `+3.0 bps` | Yield Curve Slope |
 | **10Y Real Yield Proxy** | `2.80%` | `2.79%` | `-1.0 bps` | TIPS Real Rate Benchmark |
-| **ICE BofA High Yield OAS** | `3.80%` | `3.85%` | `+5.0 bps` | Corporate Risk Premium |
-| **S&P 500 Index** | `6,984.58` | `6,893.46` | `-1.30%` | Equities (Negative) |
-| **CBOE Volatility (VIX)** | `24.61` | `25.40` | `+0.79` | Equity Risk Pricing |
-| **US Dollar Index (DXY)** | `105.98` | `106.01` | `+0.03%` | FX & Global Liquidity |
-| **WTI Crude Oil** | `$76.58` | `$76.58` | `+0.00%` | Energy Input Costs |
-| **Gold** | `$3,706.80` | `$3,706.80` | `+0.00%` | Monetary Hedge / Safe Haven |
-| **Copper** | `$5.35` | `$5.35` | `+0.00%` | Industrial Demand Gauge |
+| **ICE BofA High Yield OAS** | `3.80%` | `3.91%` | `+11.0 bps` | Corporate Risk Premium |
+| **S&P 500 Index** | `6,984.58` | `6,985.73` | `+0.02%` | Equities (Positive) |
+| **CBOE Volatility (VIX)** | `24.61` | `23.57` | `-1.04` | Equity Risk Pricing |
+| **US Dollar Index (DXY)** | `105.98` | `106.62` | `+0.60%` | FX & Global Liquidity |
+| **WTI Crude Oil** | `$76.08` | `$78.62` | `+3.34%` | Energy Input Costs |
+| **Gold** | `$3,738.10` | `$3,660.40` | `-2.08%` | Monetary Hedge / Safe Haven |
+| **Copper** | `$5.24` | `$5.33` | `+1.70%` | Industrial Demand Gauge |
 | **Shiller P/E Ratio** | `38.21` | `38.21` | `+0.00` | Long-Term Equity Multiple |
-| **CNN Fear & Greed Index** | `23.94` | `22.09` | `-1.85` | Retail Sentiment Overlay |
+| **CNN Fear & Greed Index** | `23.94` | `22.43` | `-1.51` | Retail Sentiment Overlay |
 
 ---
 
@@ -66,10 +66,10 @@ Comparison of market and macroeconomic indicators from **2026-12-15** to **2026-
 
 Weekly changes across the banking reserve heuristic (`Fed Total Assets - TGA Balance - Reverse Repo Facility`):
 
-- **Reserve Liquidity Net Change:** `$+0.00 B`
+- **Reserve Liquidity Net Change:** `$-9.54 B`
 - **Fed Total Assets:** `$+0.00 B` (ended at `$6,743.11 B`)
 - **Treasury General Account (TGA):** `$+0.00 B` (ended at `$823.02 B`)
-- **Reverse Repo Facility (RRP):** `$+0.00 B` (ended at `$0.33 B`)
+- **Reverse Repo Facility (RRP):** `$+9.54 B` (ended at `$9.87 B`)
 
 > [!NOTE]
 > Reserve liquidity expansion or contraction reflects the combined flow of open-market balance sheet actions, Treasury issuance/spending, and money market facility usage. It is a banking-system liquidity proxy, not a broad money measure.
@@ -104,7 +104,7 @@ Significant macroeconomic, central bank, and sector developments captured across
 Critical thresholds and signals to monitor entering the subsequent week:
 
 - **Liquidity Invalidation:** An upgrade in liquidity classification requires normalized reserves to break above the **40th percentile** (`~20.26% of GDP`), accompanied by easing 30-day momentum.
-- **Credit Stress Warning:** Any sharp widening in High Yield OAS above **4.50%** (currently `3.85%`) or positive shift in NFCI would trigger defensive de-risking.
+- **Credit Stress Warning:** Any sharp widening in High Yield OAS above **4.50%** (currently `3.91%`) or positive shift in NFCI would trigger defensive de-risking.
 - **Policy Reclassification:** Nominal rate and yield curve slope moves alone do not reclassify policy; a shift requires the real-policy gap (`DFF - Core PCE - r*`) to exceed `+0.50 pp`.
 - **Valuation Headwind:** Shiller P/E at `38.21` reinforces that broad market beta carries negative asymmetry without fundamental earnings beats.
 
