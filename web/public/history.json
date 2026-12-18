@@ -1,22 +1,5 @@
 [
   {
-    "date": "2016-10-30",
-    "net_liquidity": 3904.087,
-    "fed_assets": 4454326.0,
-    "tga": 420256.0,
-    "rrp": 129.983,
-    "treasury_10y": 1.86,
-    "treasury_2y": 0.86,
-    "spread_10y_2y": 1.0,
-    "high_yield_oas": null,
-    "sp500": 2126.409912109375,
-    "vix": 16.190000534057617,
-    "dxy": 98.3499984741211,
-    "cpi_yoy": 1.685924966243646,
-    "policy_rate": 0.41,
-    "real_yield_10y": 0.1740750337563541
-  },
-  {
     "date": "2016-10-31",
     "net_liquidity": 3819.272,
     "fed_assets": 4454326.0,
@@ -62048,5 +62031,22 @@
     "cpi_yoy": 3.73,
     "policy_rate": 4.14,
     "real_yield_10y": 2.75
+  },
+  {
+    "date": "2026-12-18",
+    "net_liquidity": 5805.78,
+    "fed_assets": 6749.68,
+    "tga": 924.4,
+    "rrp": 19.5,
+    "treasury_10y": 4.9,
+    "treasury_2y": 4.71,
+    "spread_10y_2y": 0.18,
+    "high_yield_oas": 3.89,
+    "sp500": 7297.15,
+    "vix": 18.25,
+    "dxy": 106.33,
+    "cpi_yoy": 3.73,
+    "policy_rate": 4.14,
+    "real_yield_10y": 2.77
   }
 ]
