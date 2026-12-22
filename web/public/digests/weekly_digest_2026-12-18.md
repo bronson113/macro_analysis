@@ -54,9 +54,9 @@ Comparison of market and macroeconomic indicators from **2026-12-15** to **2026-
 | **S&P 500 Index** | `6,984.58` | `7,297.15` | `+4.48%` | Equities (Positive) |
 | **CBOE Volatility (VIX)** | `24.61` | `18.25` | `-6.36` | Equity Risk Pricing |
 | **US Dollar Index (DXY)** | `105.98` | `106.33` | `+0.33%` | FX & Global Liquidity |
-| **WTI Crude Oil** | `$76.08` | `$81.05` | `+6.53%` | Energy Input Costs |
-| **Gold** | `$3,738.10` | `$3,664.30` | `-1.97%` | Monetary Hedge / Safe Haven |
-| **Copper** | `$5.24` | `$5.45` | `+4.03%` | Industrial Demand Gauge |
+| **WTI Crude Oil** | `$76.08` | `$81.25` | `+6.80%` | Energy Input Costs |
+| **Gold** | `$3,738.10` | `$3,677.90` | `-1.61%` | Monetary Hedge / Safe Haven |
+| **Copper** | `$5.24` | `$5.38` | `+2.66%` | Industrial Demand Gauge |
 | **Shiller P/E Ratio** | `38.21` | `38.21` | `+0.00` | Long-Term Equity Multiple |
 | **CNN Fear & Greed Index** | `23.94` | `40.69` | `+16.75` | Retail Sentiment Overlay |
 
