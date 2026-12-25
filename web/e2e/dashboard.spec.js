@@ -72,3 +72,17 @@ test('snapshot retry, stale editorial and failed refresh',async ({page})=>{
   await expect(page.getByRole('alert')).toContainText('previous copy')
   await expect(page.locator('.quotes')).toBeVisible()
 })
+
+test('weekly headlines stay compact and distinct summaries remain visible',async ({page})=>{
+  await page.route('**/digests/weekly_digest_*.md',route=>route.fulfill({
+    body:'# Weekly digest\n\n- **2026-12-24** — *[Policy]* **Fed meeting - Reuters**\n  > Fed meeting&nbsp;&nbsp;Reuters\n- **2026-12-24** — *[Prices]* **Inflation update**\n  > A short summary.',
+  }))
+  await page.goto('/#reports/weekly')
+  const quote = page.locator('article.prose li blockquote')
+  await expect(quote).toHaveCount(1)
+  await expect(quote).toHaveText('A short summary.')
+  for (const width of [1366,360]) {
+    await page.setViewportSize({width,height:810})
+    expect((await quote.boundingBox()).height).toBeLessThan(30)
+  }
+})

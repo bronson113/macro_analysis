@@ -200,7 +200,12 @@ footer a {white-space:nowrap}
 .prose p {margin:.85em 0}
 .prose strong {color:var(--ink); font-weight:625}
 .prose :is(ol,ul) {padding-left:21px}
-.prose blockquote,.prose pre {margin:16px 0; padding:10px 16px; font-size:14px; border-radius:10px; background:var(--soft); white-space:pre-wrap}
+.prose blockquote,.prose pre {margin:10px 0; padding:8px 12px; font-size:14px; border-radius:8px; background:var(--soft)}
+.prose pre {white-space:pre-wrap}
+.prose blockquote {line-height:1.5}
+.prose blockquote>:first-child {margin-top:0}
+.prose blockquote>:last-child {margin-bottom:0}
+.prose li>blockquote {margin:3px 0 0; padding:0 0 0 10px; border-left:2px solid var(--line); border-radius:0; background:none}
 .prose code {font:500 .9em/1.6 ui-monospace,monospace; padding:.08em .25em; border-radius:4px; background:var(--soft)}
 .prose a {color:var(--blue); text-decoration:underline; text-underline-offset:3px}
 .prose hr {border:0; border-bottom:1px solid var(--line); margin:26px 0}

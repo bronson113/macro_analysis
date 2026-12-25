@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {CalendarDays, ChevronLeft, ChevronRight, Download, Printer} from 'lucide-react'
 import {useResource} from '../hooks/useResource'
 import {dateLabel, validDate} from '../utils/market'
+import {compactDigest} from '../utils/markdownSource'
 import MarkdownContent from './MarkdownComponents'
 import {Retry} from './Common'
 
@@ -20,7 +21,7 @@ export default function Reports({snapshot, mode, requested, note, noteResource, 
     daily?'latest_report.md':'latest_weekly_digest.md'
   const doc = useResource(ai || (!selected && (requested || index.loading)) ? null : path, version)
   const [section,setSection] = useState('')
-  const body = ai ? note?.markdown : doc.value
+  const body = ai ? note?.markdown : current==='weekly' && doc.value ? compactDigest(doc.value) : doc.value
   const resource = ai ? noteResource : doc
   const sections = body?.split(/(?=^## )/gm) ?? []
   const date = ai ? note?.date : selected?.date
