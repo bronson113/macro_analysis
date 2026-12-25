@@ -16,6 +16,7 @@ from config import OUTPUT_DIR
 from storage import MacroStorage
 from analyzer import MacroAnalyzer
 from macro_regime import CORE_SERIES_MAX_AGE_DAYS
+from news_analyzer import source_in_scope
 from source_health import SourceHealth
 
 
@@ -806,6 +807,8 @@ Showing {len(differentiated)} of {len(constituent_assessments)} companies with a
                     continue
                 item = SourceHealth.from_mapping(row)
                 if not item.fetch_key or not item.fetch_time or item.fetch_time[:10] > as_of:
+                    continue
+                if not source_in_scope(item.fetch_key, as_of):
                     continue
                 previous = latest.get(item.fetch_key)
                 if previous is None or previous.fetch_time <= item.fetch_time:

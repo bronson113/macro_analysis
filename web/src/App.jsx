@@ -102,7 +102,8 @@ function App() {
             page==='research' ? <Research data={data} initialTab={sub}/> :
             data && (page==='markets' ? <Markets {...props} initial={sub}/> :
               page==='quality' ? <DataQuality data={data}/> :
-                <Overview {...props} guide={openGuide} brief={<EditorialReview data={data} note={note} failed={noteResource.error} pending={noteResource.loading}/>}/>)}
+                <Overview {...props} guide={openGuide} note={noteResource.error ? null : note}
+                  brief={<EditorialReview data={data} note={note} failed={noteResource.error} pending={noteResource.loading}/>}/>)}
         </Suspense>
       </PageBoundary>
     </main>

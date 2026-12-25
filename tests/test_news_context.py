@@ -1,4 +1,5 @@
 import csv
+import json
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -6,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from threading import Event, current_thread
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from news_analyzer import MacroNewsAnalyzer, select_recent_news
 from raw_data_engine import RawDataEngine
@@ -32,6 +34,40 @@ class FakeResponse(BytesIO):
 
 
 class TestNewsContext(unittest.TestCase):
+    @patch("news_analyzer._now")
+    def test_temporary_ai_search_uses_inclusive_utc_dates_per_batch(self, clock):
+        analyzer = MacroNewsAnalyzer(FakeStorage())
+        clock.return_value = datetime.fromisoformat("2026-12-23T23:59:59+00:00")
+        usual = list(analyzer._google_feeds())
+        key = "google_news:ai_infrastructure_financing"
+        self.assertNotIn(key, [feed[3] for feed in usual])
+        for timestamp in ("2026-12-24T00:00:00+00:00", "2027-01-08T23:59:59+00:00"):
+            clock.return_value = datetime.fromisoformat(timestamp)
+            feeds = list(analyzer._google_feeds())
+            self.assertEqual([feed for feed in feeds if feed[3] != key], usual)
+            extra, = [feed for feed in feeds if feed[3] == key]
+            self.assertEqual(extra[1], "AI infrastructure financing")
+            query = parse_qs(urlsplit(extra[2]).query)["q"][0]
+            for term in ("data center financing", "Raylan Finance", "TeraWulf", "when:4d"):
+                self.assertIn(term, query)
+        clock.return_value = datetime.fromisoformat("2027-01-09T00:00:00+00:00")
+        self.assertEqual(list(analyzer._google_feeds()), usual)
+
+    @patch("news_analyzer._now")
+    def test_temporary_search_timeout_expires_with_the_query(self, clock):
+        analyzer = MacroNewsAnalyzer(FakeStorage())
+        clock.return_value = datetime.fromisoformat("2027-01-08T16:00:00+00:00")
+        with patch("news_analyzer.NEWS_RSS_QUERIES", [("AI infrastructure financing", "https://example.test/rss")]), patch(
+            "news_analyzer.urllib.request.urlopen", side_effect=TimeoutError("timed out")
+        ) as request:
+            with self.assertLogs(level="ERROR"):
+                self.assertEqual(analyzer.fetch_google_news(), [])
+            self.assertEqual(analyzer.last_fetch_outcomes[0]["message"], "timed out")
+            clock.return_value = datetime.fromisoformat("2027-01-09T16:00:00+00:00")
+            self.assertEqual(analyzer.fetch_google_news(), [])
+            self.assertEqual(analyzer.last_fetch_outcomes, [])
+            request.assert_called_once()
+
     def test_keyword_tags_are_context_not_directional_scores(self):
         """Removing a keyword must not turn an article into a directional score."""
         result = MacroNewsAnalyzer(FakeStorage())._build_context(
@@ -292,6 +328,37 @@ class TestNewsContext(unittest.TestCase):
             self.assertEqual(storage.save_news_events(batch), 0)
             self.assertEqual(storage.save_news_events([article("three")]), 1)
             self.assertEqual([item["id"] for item in storage.get_recent_news()], [3, 2, 1])
+
+
+def test_expired_search_cannot_surface_as_a_live_source_failure_or_headline(tmp_path):
+    import extract_dashboard_data
+    from reporter import MacroReporter
+
+    key = "google_news:ai_infrastructure_financing"
+    history = tmp_path / "health.csv"
+    history.write_text(
+        "fetch_key,fetch_time,status\n"
+        f"{key},2027-01-08T13:00:00,ERROR\n"
+        "google_news:credit_rates,2027-01-08T13:00:00,CURRENT\n"
+    )
+    raw = tmp_path / "latest_raw_payload.json"
+    reporter = MacroReporter(storage=FakeStorage(), analyzer=object(), output_dir=tmp_path, verbose=False)
+    item = article("priced", category="AI infrastructure financing", published_at="2027-01-08T12:00:00Z",
+                   retrieved_at="2027-01-08T12:01:01Z")
+    for day, active in (("2027-01-08", True), ("2027-01-09", False)):
+        raw.write_text(json.dumps({"metadata": {"date": day}}))
+        with patch.object(extract_dashboard_data, "SOURCE_HEALTH_CSV", history), patch.object(
+            extract_dashboard_data, "OUTPUT_DIR", tmp_path
+        ):
+            rows = extract_dashboard_data.export_dashboard_payload()["source_health"]
+        assert (key in [r["fetch_key"] for r in rows]) == active
+        assert rows[-1]["fetch_key"] == "google_news:credit_rates"
+        health = reporter._source_health({"summary": {"date": day}, "source_health": [
+            {"fetch_key": key, "fetch_time": "2027-01-08T13:00:00", "status": "ERROR"}
+        ]})
+        assert (key in health) == active
+        with patch("news_analyzer._now", return_value=datetime.fromisoformat(day + "T20:00:00+00:00")):
+            assert bool(select_recent_news([item], limit=5)) == active
 
 
 if __name__ == "__main__":

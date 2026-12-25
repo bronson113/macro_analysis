@@ -43,6 +43,18 @@ OFFICIAL_FEEDS = [
 ]
 OFFICIAL_HOSTS = {"www.federalreserve.gov", "www.bea.gov", "www.bls.gov"}
 
+# Limit the extra search to the year-end financing review, including both UTC dates.
+AI_FINANCING_START = date(2026, 12, 24)
+AI_FINANCING_END = date(2027, 1, 8)
+AI_FINANCING_CATEGORY = "AI infrastructure financing"
+
+
+def source_in_scope(fetch_key, as_of):
+    """Retain retired feed records in the ledger without reporting them as live failures."""
+    return (fetch_key != "google_news:ai_infrastructure_financing"
+            or AI_FINANCING_START.isoformat() <= str(as_of)[:10] <= AI_FINANCING_END.isoformat())
+
+
 # Scope the searches to recent releases and market coverage. A broad query
 # like "unemployment" frequently returns local benefits or payment notices.
 MACRO_TOPICS = {
@@ -51,6 +63,10 @@ MACRO_TOPICS = {
     "Labor & Employment": '"U.S. unemployment" OR "nonfarm payrolls" OR "initial jobless claims" OR "U.S. jobless claims"',
     "Credit & Rates": '"Treasury yields" OR "credit spreads" OR "high yield spreads" OR "SOFR"',
     "Geopolitics & Oil": '"crude oil" OR "OPEC" OR "Brent crude" OR "U.S. tariffs"',
+    AI_FINANCING_CATEGORY: (
+        '"data center financing" OR "data center debt" OR "Raylan Finance" '
+        'OR ("TeraWulf" ("notes" OR "financing"))'
+    ),
 }
 NEWS_RSS_QUERIES = [
     (category, "https://news.google.com/rss/search?q="
@@ -160,6 +176,8 @@ def select_recent_news(items, limit, as_of: Optional[datetime] = None):
         if not title or not host:
             continue
         category = _plain(item.get("category")) or "General Macro"
+        if category == AI_FINANCING_CATEGORY and not AI_FINANCING_START <= cutoff.date() <= AI_FINANCING_END:
+            continue
         priority = 0 if host in OFFICIAL_HOSTS else 1
         if category.startswith("Sector Bellwether:"):
             priority = 2
@@ -330,8 +348,13 @@ class MacroNewsAnalyzer:
             yield source, category, url, self._source_fetch_key("official_news", category), None
 
     def _google_feeds(self):
+        # Evaluate once per batch, including in a long-running scheduler.
+        today = _now().date()
         for category, url in NEWS_RSS_QUERIES:
-            yield "Google News", category, url, self._source_fetch_key("google_news", category), None
+            key = self._source_fetch_key("google_news", category)
+            if not source_in_scope(key, today):
+                continue
+            yield "Google News", category, url, key, None
 
     def _company_feeds(self):
         for ticker, meta in SECTOR_BELLWETHERS.items():

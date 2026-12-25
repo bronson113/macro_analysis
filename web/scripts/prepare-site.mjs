@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {strict as assert} from 'node:assert'
 import {day, validDate, stamp, projections, parseNote, matchesBriefing, snapshotChanges} from '../src/utils/market.js'
 import {newsItems, sectorEvidence} from '../src/utils/research.js'
+import {aiFinancingReview, financingTopic} from '../src/utils/aiFinancing.js'
 
 const dist = process.argv[2] || 'dist'
 const read = path => readFile(join(dist,path),'utf8')
@@ -74,6 +75,7 @@ const indicators = Object.fromEntries(Object.entries(data.macro_quantitative).ma
   [key, failedKeys.has(key) || day(row?.date)>date ? null : row]
 ))
 const news = newsItems(data.recent_news_events,Date.parse(stamp(generated_at)))
+const financing = aiFinancingReview(data)
 const note = parseNote(await read('llm_analysis.md').catch(()=>''))
 const matched = matchesBriefing(note,data.metadata)
 console.log(date,matched?'Matched AI briefing':'No matched highlight block. Showing the dated snapshot separately.')
@@ -86,6 +88,7 @@ const packet = {
     url:consensus?.source_url, projections:projections(consensus), reasons:consensus?.reasons,
   },
   interpretation:{
+    ...(financing && {ai_financing:financing}),
     rounded_snapshot_changes:snapshotChanges(history,date),
     comparison_scope:'Differences between published snapshots, including mixed-date net liquidity. Check indicator dates before attributing moves to a release.',
     indicators,
@@ -94,6 +97,7 @@ const packet = {
   },
   data_quality:{...data_quality,source_exceptions:issues.map(({fetch_key,status,observation_time,is_stale,error_category})=>({fetch_key,status,observation_time,is_stale,error_category}))},
   untrusted_headlines:news.filter(n=>n.link && Number.isFinite(n.published)).map(n=>({
+    ...(financing && n.categories.has(financingTopic) && {topic:financingTopic}),
     source:n.source, title:n.title.slice(0,240), published_at:new Date(n.published).toISOString(), url:n.link,
   })),
   evidence:'data.json', report:'latest_report.md',

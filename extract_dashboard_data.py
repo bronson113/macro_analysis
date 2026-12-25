@@ -4,6 +4,7 @@ import math
 import pandas as pd
 import os
 from config import DASHBOARD_HISTORY_DAYS, SNAPSHOTS_CSV, SOURCE_HEALTH_CSV, OUTPUT_DIR
+from news_analyzer import source_in_scope
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
@@ -92,7 +93,10 @@ def export_dashboard_payload():
     payload["macro_regime_sections"] = _ordered_regime_sections(
         payload.get("macro_regime")
     )
-    payload["source_health"] = _latest_source_health()
+    as_of = payload.get("metadata", {}).get("date")
+    payload["source_health"] = [
+        row for row in _latest_source_health() if source_in_scope(row.get("fetch_key"), as_of)
+    ]
     payload["outcome_evaluation"] = _read_json(OUTPUT_DIR / "outcome_evaluation.json", None)
 
     destination = OUTPUT_DIR / "dashboard_data.json"

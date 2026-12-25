@@ -3,6 +3,7 @@ import {dateLabel, fmt, projections, stamp, words} from '../utils/market'
 import {newsItems} from '../utils/research'
 import MarketChart, {Quotes} from './MarketChart'
 import {Retry} from './Common'
+import AiFinancingWatch from './AiFinancingWatch'
 
 function NewsPreview({data}) {
   const news = newsItems(data.recent_news_events, Date.parse(stamp(data.metadata.generated_at))).slice(0,5)
@@ -63,7 +64,7 @@ function Regime({regime, guide}) {
 }
 
 const comparison = ['sp500','net_liquidity']
-export default function Overview({data, history, historyResource, brief, guide}) {
+export default function Overview({data, history, historyResource, brief, guide, note}) {
   return <>
     <Quotes history={history} data={data}/>
     {historyResource.error && <Retry label="chart history" resource={historyResource}/>}
@@ -71,6 +72,7 @@ export default function Overview({data, history, historyResource, brief, guide})
       {historyResource.value ? <MarketChart history={history} metrics={comparison} title="S&P 500 vs. net liquidity"/> :
         <section className="panel chart-panel">{historyResource.error ? <p>Historical charts unavailable.</p> : <Retry label="chart" resource={historyResource}/>}</section>}
       {brief}
+      <AiFinancingWatch data={data} note={note}/>
       <Regime regime={data.macro_regime} guide={guide}/>
       <NewsPreview data={data}/>
     </div>

@@ -108,3 +108,37 @@ test('weekly headlines stay compact and distinct summaries remain visible',async
     expect((await quote.boundingBox()).height).toBeLessThan(30)
   }
 })
+
+test('AI financing evidence stays dated and expires even in an open tab',async ({page})=>{
+  await page.clock.install({time:new Date('2027-01-08T23:59:00Z')})
+  await page.route('**/data.json',async route=>{
+    const response = await route.fetch()
+    const data = await response.json()
+    const date = '2027-01-08'
+    data.metadata = {date,generated_at:date+'T20:00:00Z'}
+    data.source_health = []
+    for (const [key,value] of Object.entries({high_yield_oas:3.55,treasury_10y:5.02,breakeven_5y:2.18})) {
+      data.macro_quantitative[key] = {value,date:'2027-01-07'}
+      data.source_health.push({fetch_key:key,status:key==='treasury_10y'?'ERROR':'CURRENT',
+        is_stale:false,observation_time:'2027-01-07',fetch_time:date+'T19:59:00Z'})
+    }
+    data.recent_news_events=[{title:'Project debt update',published_at:date+'T11:00:00Z',
+      link:'https://example.com/issuer',category:'AI infrastructure financing'}]
+    await route.fulfill({response,json:data})
+  })
+  await page.goto('/')
+  const watch=page.locator('.ai-watch')
+  await expect(watch).toContainText('355 bp')
+  await expect(watch).toContainText('−10 bp')
+  await expect(watch).toContainText('Check source')
+  await expect(watch).not.toContainText('5.02%')
+  await watch.locator('summary').press('Enter')
+  await expect(watch.getByText(/Narrower spreads/)).toBeVisible()
+  await expect(watch.getByRole('link',{name:/Micron/})).toHaveAttribute('href',/Prepared-Remarks.pdf/)
+  await expect(watch.getByText('Project debt update')).toBeVisible()
+  await page.setViewportSize({width:360,height:810})
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await page.clock.fastForward(61000)
+  await expect(watch).toHaveCount(0)
+  await expect(page.getByRole('heading',{name:'Macro regime'})).toBeVisible()
+})
