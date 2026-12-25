@@ -10,23 +10,12 @@ import pandas as pd
 
 from config import OBSERVATIONS_DB, SOURCE_HEALTH_CSV
 from macro_regime import (
-    CORE_PCE_MAX_AGE_DAYS, DFF_MAX_AGE_DAYS, EFFR_MAX_AGE_DAYS,
-    FED_ASSETS_MAX_AGE_DAYS, IORB_MAX_AGE_DAYS, NOMINAL_GDP_MAX_AGE_DAYS,
-    RRP_MAX_AGE_DAYS, RSTAR_MAX_AGE_DAYS, SOFR_MAX_AGE_DAYS, TGA_MAX_AGE_DAYS,
-    observation_availability,
+    CORE_SERIES_MAX_AGE_DAYS, EFFR_MAX_AGE_DAYS, IORB_MAX_AGE_DAYS,
+    SOFR_MAX_AGE_DAYS, observation_availability,
 )
 from observation_sqlite import read_observations
 
 
-CORE_SERIES_MAX_AGE_DAYS = {
-    "fed_total_assets": FED_ASSETS_MAX_AGE_DAYS,
-    "tga_balance": TGA_MAX_AGE_DAYS,
-    "reverse_repo": RRP_MAX_AGE_DAYS,
-    "nominal_gdp": NOMINAL_GDP_MAX_AGE_DAYS,
-    "dff": DFF_MAX_AGE_DAYS,
-    "core_pce": CORE_PCE_MAX_AGE_DAYS,
-    "rstar": RSTAR_MAX_AGE_DAYS,
-}
 CORROBORATION_MAX_AGE_DAYS = {
     "effr": EFFR_MAX_AGE_DAYS,
     "iorb": IORB_MAX_AGE_DAYS,

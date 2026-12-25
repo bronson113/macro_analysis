@@ -1,6 +1,6 @@
 ---
 name: defiant-gatekeeper-macro-news-analysis
-description: Use when producing the daily macro report or evaluating a 3M-1Y, tax-aware sector research posture from policy, reserve liquidity, markets, and news.
+description: Use for daily macro reports, tax-aware 3M-1Y sector research across all policy and reserve-liquidity levels, and dated reviews of Defiant Gatekeeper videos against market events.
 ---
 
 # Defiant Gatekeeper Macro Analysis
@@ -12,7 +12,9 @@ changes and survey expectations are overlays.
 
 ## Operating contract
 
-Always produce these sections in this order:
+For every macro report, produce these sections in order. For a standalone
+historical review, separate evidence available at the cutoff from later outcomes
+using [event review](references/event-review.md).
 
 1. **Current State** — policy level, liquidity level, and the situation (or
    Situation 0 when the level gate withholds it).
@@ -99,8 +101,14 @@ aligned weekly observations. Classify the current percentile as:
 
 Required freshness is Fed assets/TGA `<= 14` days, ON RRP `<= 7` days, and
 nominal GDP `<= 240` days. Report current percentile, median, p40, p60,
-sample start/end, and count so the level is auditable. Never classify from a
-raw-dollar historical average or a recent change alone.
+sample start/end, and count so the level is auditable. Apply freshness twice.
+Test each latest available source against the report date, then test the
+aligned components against their weekly Fed assets date. For example, on
+Friday a nine-day-old Wednesday anchor with same-day RRP passes alignment if
+the latest RRP feed is still fresh. Disclose both dates. Do not replace that
+aligned RRP with Friday's value. If the latest feed date cannot be verified,
+state the gap. Never classify from a raw-dollar historical average or a
+recent change alone.
 
 Use five-business-day money-market corroboration when available:
 
@@ -154,6 +162,56 @@ Situation-specific starting hypotheses (not automatic actions):
   gold, inflation-linked cash flows, and quality cyclicals only when inflation,
   commodities, and credit confirm the hypothesis.
 
+### Interpret the five combinations with neutral levels
+
+Name the measured pair first. Keep Situation 0 and the missing quadrant factor
+for each of these pairs. Give a conditional research question under
+**Interpretation** when both raw levels are usable and neutrality alone
+withholds the quadrant. A valid neutral reading is informative. A missing
+measurement is a gap in evidence.
+
+| Policy | Reserve proxy | Question and corroboration | What would weaken it |
+|---|---|---|---|
+| Restrictive | Neutral | Are refinancing costs biting? Compare coupons on maturing debt with new issuance costs and check interest coverage. | Coverage holds up and firms can refinance at lower costs. |
+| Neutral | Scarce | Is funding pressure reaching borrowers? Look for persistent five-day funding pressure alongside widening high-yield spreads and tighter financing terms. | Pressure fades after settlement or month-end, spreads narrow or borrowers secure funding. |
+| Neutral | Neutral | Is demand weakening? Check rising claims against payrolls, credit spreads and earnings guidance. | Hiring holds up and spreads narrow. |
+| Neutral | Abundant | Is the higher reserve proxy improving credit availability? Identify the component driving it, then check lending conditions and spreads. | A temporary TGA decline reverses or credit tightens despite a high proxy. |
+| Accommodative | Neutral | Is policy support reaching activity? Check actual borrowing costs and investment plans against hiring. | Spreads widen, capex guidance falls or claims rise despite the low gap. |
+
+Require both axis qualities to be `OK` or `PARTIAL`. Some older reports mark
+a neutral pair insufficient at the quadrant level. Check raw measurements,
+source health and reasons before using it. If required core inputs are stale,
+missing, disputed, lack required history or show two pressure flags, give the
+blocking reason and the evidence needed to resolve it. On failure, skip the
+pair's question and limit the next check to resolving the blocker. With one
+flag or missing corroboration, explicitly limit the claim. Describe `SCARCE`
+and `ABUNDANT` as historical ranks of this proxy. Actual reserve adequacy
+needs separate money-market evidence.
+
+### Test the explanation against events
+
+- Start with a dated observation that needs explaining. Distinguish the Fed
+  decision from what was expected, the nominal yield from real yields and
+  breakevens, and rate changes from changes in expected earnings. When stocks
+  and yields fall together, check credit and earnings before attributing the
+  move to weaker growth. Leave causality open when the evidence is mixed.
+- For a financing story, follow the customer commitment through funding,
+  refinancing, construction and delivery. A contract, committed facility,
+  drawn loan and recognized revenue provide different evidence. Separate
+  issuer risk, sector conditions, broad credit and bank reserves. Verify
+  material claims in filings or releases. Treat index flows or short covering
+  as alternative explanations unless measured directly.
+- For a usable pair, write one testable hypothesis, the strongest contrary
+  observation and a dated next check. Specify which series or filing would
+  weaken it. At the next review, revisit the earlier condition using its
+  original date and baseline. If no previous test is available, say so.
+  Report whether it held, reversed, remains open or lacks data. Explain any
+  changes to the test. Avoid recycling a threshold from one episode or
+  issuer as a permanent trigger. A scheduled event alone carries no forecast.
+- Keep this reasoning in **Interpretation**. Preserve the five report sections,
+  level rules, coverage and sector gates. For video reviews or historical
+  checks use [event review](references/event-review.md).
+
 ## 4. Report momentum as an overlay
 
 Calculate changes from the nearest observation on or before 30 and 90 calendar
@@ -177,6 +235,11 @@ not an inferred Treasury-yield path. Select the supported target closest to
 six months ahead among horizons from three through nine months, using the
 lower horizon for an exact tie. Store survey reference/publication date,
 target date, metric, median value/unit, source URL, and parsing status.
+
+Select each metric independently using results available at the cutoff.
+Keep survey date and results availability separate. A target midpoint compared
+with DFF is a proxy and must be labeled as such. A missing or ineligible
+asset projection remains unavailable even when the policy horizon qualifies.
 
 Compare the selected median with the current level:
 
@@ -219,7 +282,7 @@ gate fails.
 Before interpreting a sector assessment, list every missing or stale core input,
 history shortfall, unit problem, future-date exclusion, corroboration flag,
 consensus limitation, and source failure. Missing evidence lowers coverage and
-widenes the score range; it is not favorable evidence. Situation 0 or
+widens the score range; it is not favorable evidence. Situation 0 or
 `INSUFFICIENT_DATA` contributes missing evidence rather than a trade signal.
 
 ### Evidence presentation gate

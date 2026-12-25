@@ -36,6 +36,17 @@ export function Guide({onClose}) {
       <table><thead><tr><th>Situation</th><th>Policy</th><th>Liquidity</th></tr></thead>
       <tbody>{[['Accommodative','Abundant'],['Accommodative','Scarce'],['Restrictive','Scarce'],['Restrictive','Abundant']].map(([a,b],i)=><tr key={i}><td>{i+1}</td><td>{a}</td><td>{b}</td></tr>)}</tbody></table>
       <p><b>Situation 0</b> means at least one level is neutral, core evidence is insufficient, or funding signals conflict with the readings. Momentum and survey expectations never select a situation.</p>
+      <details>
+        <summary>What to check when a level is neutral</summary>
+        <p>Use these questions only when both measurements pass the quality checks. Resolve missing or conflicting evidence first.</p>
+        <ul>
+          <li><strong>Neutral policy, scarce proxy.</strong> Are funding pressures reaching borrowers through wider spreads or tighter loan terms?</li>
+          <li><strong>Neutral policy, abundant proxy.</strong> Is credit easier to obtain, or did a temporary change in Treasury cash lift the proxy?</li>
+          <li><strong>Both neutral.</strong> Do payrolls and credit spreads confirm a change in demand?</li>
+          <li><strong>Restrictive policy, neutral proxy.</strong> Can firms refinance maturing debt without straining interest coverage?</li>
+          <li><strong>Accommodative policy, neutral proxy.</strong> Are lower borrowing costs supporting investment and hiring?</li>
+        </ul>
+      </details>
       <h3>Reading the charts</h3>
       <p>Market cards compare the first and last snapshots over three months. A basis point (bp) is 0.01 percentage points (pp). Each chart line has its own vertical scale. The daily liquidity chart combines the latest available components, which may have different dates.</p>
       <p>Sector and stock labels indicate what deserves closer research. Valuation, credit, earnings, and tax costs can all change the interpretation.</p>

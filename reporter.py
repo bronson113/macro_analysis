@@ -15,6 +15,7 @@ from typing import Dict, Any, Iterable, Optional, List
 from config import OUTPUT_DIR
 from storage import MacroStorage
 from analyzer import MacroAnalyzer
+from macro_regime import CORE_SERIES_MAX_AGE_DAYS
 from source_health import SourceHealth
 
 
@@ -42,6 +43,38 @@ RESEARCH_DISCLOSURE = (
     "Deterministic outputs are research heuristics, not trade instructions or a "
     "validated strategy. WATCH and AVOID indicate research priority only."
 )
+
+# These questions are limited to the interpretation of a withheld quadrant.
+# They never enter the level classifier, sector scoring or notable-item state.
+_NEUTRAL_QUESTIONS = {
+    ("NEUTRAL", "SCARCE"): (
+        "Is funding pressure reaching corporate borrowers? Persistent pressure in five-day "
+        "funding spreads alongside wider high-yield OAS would support that reading. "
+        "If funding spreads ease after month-end or holidays and credit spreads hold steady, "
+        "calendar effects are a more plausible explanation."
+    ),
+    ("NEUTRAL", "ABUNDANT"): (
+        "Is the high reserve proxy translating into easier credit? Trace changes in Fed assets, "
+        "the Treasury account and overnight reverse repos. A sustained rise in the proxy alongside "
+        "narrower credit spreads would support that view. A temporary Treasury drawdown "
+        "alongside wider spreads would weaken it."
+    ),
+    ("NEUTRAL", "NEUTRAL"): (
+        "Is demand weakening despite neutral policy and liquidity? Wider credit spreads "
+        "alongside rising unemployment claims would support that concern. Narrower spreads "
+        "and steady hiring would weaken it."
+    ),
+    ("RESTRICTIVE", "NEUTRAL"): (
+        "Are higher refinancing costs straining borrowers? Compare new debt yields with the "
+        "coupons on maturing debt. Higher replacement costs and falling interest coverage "
+        "would support that concern. Stable coverage and lower issuance costs would weaken it."
+    ),
+    ("ACCOMMODATIVE", "NEUTRAL"): (
+        "Is easier policy reaching businesses and supporting hiring? Falling borrowing costs "
+        "and steady payroll growth would support that view. Wider credit spreads alongside "
+        "rising unemployment claims would weaken it."
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -963,6 +996,42 @@ Showing {len(differentiated)} of {len(constituent_assessments)} companies with a
             )
         return "\n".join(rows)
 
+    @classmethod
+    def _neutral_question(cls, regime, health):
+        """Require usable raw levels even if the matrix withheld the quadrant for neutrality."""
+        quality = regime["data_quality"]
+        quadrant = regime["quadrant"]
+        liquidity = regime["liquidity"]
+        if cls._source_failures(health).keys() & CORE_SERIES_MAX_AGE_DAYS.keys():
+            return None
+        for axis in ("policy", "liquidity"):
+            raw = regime[axis].get("quality")
+            if raw not in ("OK", "PARTIAL") or quality.get(f"{axis}_quality", raw) not in ("OK", "PARTIAL"):
+                return None
+
+        # The matrix can mark a neutral pair INSUFFICIENT_DATA even when
+        # both measured inputs are OK. A conflict still takes precedence.
+        neutral_only = quadrant.get("withheld_for_neutrality_only")
+        if neutral_only is False:
+            return None
+        for status in (regime.get("quality"), quadrant.get("quality"), quality.get("quality"),
+                       quality.get("overall"), quality.get("actionability_quality")):
+            if status == "INSUFFICIENT_DATA" and neutral_only is True:
+                continue
+            if status not in (None, "OK", "PARTIAL"):
+                return None
+        flags = {
+            str(flag) for source in (regime, quadrant, quality, liquidity)
+            for flag in cls._list_value(source.get("conflicts"))
+        }
+        flags.update(str(flag) for flag in cls._list_value(liquidity.get("pressure_flags")))
+        for flag in ("EFFR_IORB", "SOFR_IORB"):
+            if liquidity.get(flag.lower() + "_pressure"):
+                flags.add(flag)
+        if len(flags) > 1 or flags - {"EFFR_IORB", "SOFR_IORB"}:
+            return None
+        return _NEUTRAL_QUESTIONS.get((str(regime["policy"].get("state")), str(liquidity.get("state"))))
+
     def _regime_sections_markdown(self, analysis: Dict[str, Any], health=None) -> str:
         """Render the five decision groups from structured regime measurements."""
         regime = self._structured_regime(analysis)
@@ -1049,12 +1118,16 @@ Weekly sample · {sample(liquidity)}."""
             4: "Check Fed assets, the Treasury account and reverse repos separately. Confirm any cyclical hypothesis against inflation, commodities and credit.",
         }
         risk = checks.get(situation_id, "Recheck both levels and funding pressure after the next release.")
+        if health is None:
+            health = self._source_health(analysis)
+        question = self._neutral_question(regime, health) if situation_id == 0 else None
+        follow_up = f"\n\n**Research question** · {question}" if question else f" {risk}"
         return "\n\n".join((
             current,
             self._momentum_markdown(regime),
             self._consensus_markdown(regime["consensus"]),
-            f"## Interpretation\n\n{md_cell(interpretation)} {risk}",
-            self._quality_markdown(regime, self._source_health(analysis) if health is None else health),
+            f"## Interpretation\n\n{md_cell(interpretation)}{follow_up}",
+            self._quality_markdown(regime, health),
         )) + "\n"
 
     def print_terminal_dashboard(self, analysis: Dict[str, Any]):

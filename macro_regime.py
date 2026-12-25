@@ -35,6 +35,17 @@ LIQUIDITY_MIN_HISTORY_WEEKS = 200
 HISTORICAL_WINDOW_YEARS = 10
 MIN_HISTORICAL_YEARS = 5
 
+# Feed names shared by the release gate and report source-health checks.
+CORE_SERIES_MAX_AGE_DAYS = {
+    "fed_total_assets": FED_ASSETS_MAX_AGE_DAYS,
+    "tga_balance": TGA_MAX_AGE_DAYS,
+    "reverse_repo": RRP_MAX_AGE_DAYS,
+    "nominal_gdp": NOMINAL_GDP_MAX_AGE_DAYS,
+    "dff": DFF_MAX_AGE_DAYS,
+    "core_pce": CORE_PCE_MAX_AGE_DAYS,
+    "rstar": RSTAR_MAX_AGE_DAYS,
+}
+
 EXPECTED_SOURCE_UNITS = {
     "DFF": {"percent"},
     "EFFR": {"percent"},

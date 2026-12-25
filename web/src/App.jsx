@@ -99,10 +99,10 @@ function App() {
       <PageBoundary key={route}>
         <Suspense fallback={<div role="status" className="placeholder">Loading {title}…</div>}>
           {page==='reports' ? <Reports snapshot={data?.metadata} mode={sub} requested={requested} note={note} noteResource={noteResource} version={version}/> :
+            page==='research' ? <Research data={data} initialTab={sub}/> :
             data && (page==='markets' ? <Markets {...props} initial={sub}/> :
-              page==='research' ? <Research data={data} initialTab={sub}/> :
-                page==='quality' ? <DataQuality data={data}/> :
-                  <Overview {...props} guide={openGuide} brief={<EditorialReview data={data} note={note} failed={noteResource.error} pending={noteResource.loading}/>}/>)}
+              page==='quality' ? <DataQuality data={data}/> :
+                <Overview {...props} guide={openGuide} brief={<EditorialReview data={data} note={note} failed={noteResource.error} pending={noteResource.loading}/>}/>)}
         </Suspense>
       </PageBoundary>
     </main>

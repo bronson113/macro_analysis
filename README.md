@@ -12,6 +12,12 @@ The weekday GitHub Action runs at 10:30 UTC. Manual runs use the same validation
 
 For a local capture, run `python main.py run`, `python validate_fresh_macro_data.py` and `bash update_web_data.sh` in order. These commands update local ledgers and reports. Previewing the website needs none of those writes. Run the Python regression suite with `python -m pytest tests` after installing pytest.
 
+## Historical research
+
+[Research → Replay](https://macro-analysis.bronson113.org/#research/replay) contains the [July–December portfolio simulations](web/src/research/advice-replay-2026-12.md) and the [five-video event review](web/src/research/defiant-gatekeeper-event-review-2026-12.md). Both are dated studies. The daily workflow never recalculates past calls using the latest skill.
+
+From a full clone, run `python -m scripts.replay_advice --details` for the original publication decisions, simulated weights and daily excess-return inputs. Run `python scripts/replay_regimes.py --details` for overlapping forward windows by regime. Both run offline against frozen outcomes and Git history. They leave the live ledgers untouched.
+
 ## Setup
 
 1. Use Python 3.12 and Node 24 to match the publishing workflow.

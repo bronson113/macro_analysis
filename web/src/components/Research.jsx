@@ -1,17 +1,20 @@
-import { useId, useRef, useState } from 'react'
+import { lazy, Suspense, useId, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, Building2, ChevronDown,
-  ChevronRight, Layers, Newspaper, Search,
+  ChevronRight, History, Layers, Newspaper, Search,
 } from 'lucide-react'
 import { getNextTabIndex } from '../utils/keyboardNavigation'
 import { day, fmt, projections, stamp, words } from '../utils/market'
 import { companyRows, missingReasons, newsItems, rows, sectorEvidence, sortCompanies } from '../utils/research'
 import './research.css'
 
+const Replay = lazy(() => import('./Replay'))
+
 const tabs = [
   { id: 'news', label: 'News', icon: Newspaper, content: News },
   { id: 'sectors', label: 'Sectors', icon: Layers, content: Sectors },
   { id: 'stocks', label: 'Companies', icon: Building2, content: Companies },
+  { id: 'replay', label: 'Replay', icon: History, content: Replay },
 ]
 
 export default function Research({ data, initialTab = 'news' }) {
@@ -38,7 +41,9 @@ export default function Research({ data, initialTab = 'news' }) {
       </div>
       {tabs.map(({ id: key, content: View }, i) => (
         <div key={key} role="tabpanel" id={id + i} aria-labelledby={id + key} hidden={selected !== i}>
-          <View data={data} />
+          {key === 'replay'
+            ? selected === i && <Suspense fallback={<p role="status">Loading reviews…</p>}><View /></Suspense>
+            : data && <View data={data} />}
         </div>
       ))}
     </div>

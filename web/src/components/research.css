@@ -34,6 +34,14 @@
   font-weight: 560;
 }
 .research-tabs button[aria-selected="true"] { background: var(--tint); color: var(--blue); }
+.rs-replay .rs-bar { padding-block: 10px; border-bottom: 1px solid var(--line); gap: 8px; }
+.rs-replay .prose { padding: 16px var(--rs-inset); line-height: 1.6; }
+.rs-replay .prose :is(p, ul, ol) { max-width: 99ch; }
+.rs-replay .prose > h3:first-child { margin-top: 0; font-size: 21px; }
+.rs-replay .prose h4 { margin-top: 1.15em; font-size: 17px; }
+.rs-replay .prose p { margin-block: .65em; }
+.rs-replay .prose :is(td, th) { padding: 6px 8px; }
+.rs-replay .prose > :last-child { margin-bottom: 0; }
 .rs-bar, .rs-filters, .rs-topics, .rs-search {
   display: flex;
   align-items: center;
@@ -153,6 +161,13 @@
   .rs-story-meta { flex-direction: row; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 }
 @media (max-width: 700px) {
+  .rs-replay .prose :is(td, th):first-child {
+    position: sticky;
+    left: 0;
+    min-width: 9em;
+    box-shadow: 1px 0 var(--line);
+  }
+  .rs-replay .prose td:first-child { background: var(--panel); }
   .rs-filters, .rs-search, .rs-search input, .rs-bar > select { width: 100%; }
   .rs-filters select { max-width: 40%; }
   .rs-prices :is(tr.rs-stock, thead tr) > :is(:nth-child(4), :nth-child(5)) { display: none; }
@@ -163,11 +178,14 @@
   .rs-coverage dd { margin: 0; font-size: 16px; }
   .rs-factors > div { grid-template-columns: 1fr 90px 85px; gap: 8px; font-size: 13px; }
 }
+@media (max-width: 590px) {
+  .research-tabs { display: flex; }
+  .research-tabs button[role="tab"] { flex: 1 0 auto; padding-inline: 3px; }
+  .research-tabs svg { display: none; }
+}
 @media (max-width: 520px) {
   .research { --rs-inset: 16px; font-size: 13px; }
-  .research-tabs { display: flex; }
-  .research-tabs button[role="tab"] { flex: 1; padding-inline: 6px; gap: 5px; }
-  .research-tabs svg { display: none; }
+  .rs-replay .prose { font-size: 14px; }
   .rs-filters { flex-direction: column; }
   .rs-filters select { width: 100%; max-width: 100%; }
   .rs-bar select, .rs-search input { height: 42px; font-size: 16px; }

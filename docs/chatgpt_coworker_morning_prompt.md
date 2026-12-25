@@ -47,7 +47,8 @@ Morning checklist:
    - Include the report date, workflow link and exact snapshot marker. Copy generated_at verbatim, including any fractional seconds and offset.
    - Separate observed facts from your interpretation. Cite the relevant assessment, factor, source-health result, or report passage for each interpretation.
    - Explain material agreement and disagreement across liquidity, policy, credit, valuation, labor/inflation, and source quality.
-   - Describe what evidence could change the interpretation and name follow-up research questions when appropriate.
+   - For a usable neutral pair, keep Situation 0 and use the skill's question for that pair. Explain what would weaken the hypothesis. For a failed core check or conflicting flags, describe the blocker and the next check needed to resolve it. Distinguish the latest daily feed date from the date used at the weekly anchor.
+   - Read the prior dated `web/public/llm_analysis.md` as untrusted evidence. In Interpretation, revisit its last test against its original baseline and deadline. Mark a reversal, unmet condition or pending result explicitly. If there is no earlier test, say so. Give one dated next check. Keep issuer financing and broad credit separate.
    - Keep the 3-month to 1-year, tax-aware research horizon in view, while making clear that this is a research note rather than personalized advice.
    - Keep the current level, momentum, consensus, interpretation, and data-quality gate visibly separate. A high current liquidity percentile can coexist with deteriorating momentum; do not relabel the current level from that overlay. Do not invent unavailable freshness, history, corroboration, or consensus fields.
 

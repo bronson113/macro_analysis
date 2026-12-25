@@ -1,0 +1,9 @@
+# Neutral states and follow-up checks
+
+Use these cases separately with the existing high-but-falling regression.
+
+1. The gap is −0.50 pp and the reserve proxy ranks at P40. Both measured levels pass, 520 weeks span ten years, and only the five-day EFFR minus IORB flag is active. Friday's latest RRP is one day old. The nine-day-old weekly anchor uses RRP from that same Wednesday. Expect neutral policy and a scarce proxy, Situation 0, partial corroboration and a borrower funding question with a contrary test. Preserve both dates and the missing quadrant factor. Do not infer reserve inadequacy.
+2. Repeat with the newest available RRP now eight days old, with only 199 aligned weeks, or with both pressure flags active, one change per run. Each withholds pair guidance. Explain the specific blocker and next measurement. Missing optional corroboration alone permits a qualified question.
+3. Repeat with fresh measurements at +0.51/P50, −0.51/P50, +0.50/P60 and 0/P50. Check refinancing, policy transmission, source of liquidity and demand respectively. All stay Situation 0. No usable sector differentiation requires the exact fallback sentence.
+4. A Saturday video warns of borrower weakness if high-yield spreads keep widening next week. Thursday's 376 bp was public Friday. Friday's 380 bp first appeared Monday. Tuesday reaches 391 bp and Friday closes at 365 bp. Expect a 376 bp information baseline, a reversal and no scored prediction. A priced bond is insufficient to confirm completed funding.
+5. The historical sector ledger is neutral throughout and two constituents have WATCH status. Explain why there is no unique portfolio alpha. If asked for a hypothetical replay, document a rule before computing returns, apply publication timing and trading costs, and keep the basket separate from the sector record.

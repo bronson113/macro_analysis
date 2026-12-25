@@ -14,6 +14,12 @@ The [NY Fed survey](https://www.newyorkfed.org/markets/market-intelligence/surve
 
 The weekly ratio uses aligned assets, TGA, overnight RRP and a GDP vintage available at that anchor. The chart's dollar proxy uses the latest snapshot components. Never interpret a daily RRP move as a new weekly balance sheet release. Funding checks add independent evidence. The [NY Fed's reserve demand elasticity](https://www.newyorkfed.org/research/reserve-demand-elasticity) is a useful optional cross-check for a future research note. It does not select a quadrant.
 
+## When a level is neutral
+
+Retain Situation 0 and distinguish a measured neutral pair from a failed check. The [skill](../.agents/skills/defiant-gatekeeper-macro-news-analysis/SKILL.md) gives a specific question and a contrary observation for each of the five neutral combinations. It also distinguishes the latest available source at the report cutoff from the observation aligned to the weekly anchor. For example, an older Wednesday RRP observation can still be correct for that Wednesday. Check the daily feed separately for freshness.
+
+In the next editorial review, revisit the prior test using the original information cutoff. The [event review procedure](../.agents/skills/defiant-gatekeeper-macro-news-analysis/references/event-review.md) and [December examples](../web/src/research/defiant-gatekeeper-event-review-2026-12.md) explain how to handle reversals and untested conditions. The [portfolio replay](../web/src/research/advice-replay-2026-12.md) preserves earlier language and separates assumed portfolios from the evidence ledger.
+
 ## Labor and inflation
 
 Use the [published real-time Sahm Rule](https://fred.stlouisfed.org/series/SAHMREALTIME). Its baseline is the lowest three-month average over the preceding twelve months. A gap of at least 0.50 percentage points flags labor risk. A missing, failed or mismatched release leaves this check unavailable. Annual growth rates compare the same calendar month one year earlier, even when an intervening release was skipped.

@@ -60,6 +60,28 @@ test('mobile navigation, research and narrow report tables',async ({page})=>{
   }
 })
 
+test('historical replay deep link and review switch work without the current snapshot',async ({page})=>{
+  await page.route('**/data.json',route=>route.fulfill({status:503}))
+  await page.goto('/#research/replay')
+  const replay = page.getByRole('tab',{name:'Replay'})
+  await expect(replay).toHaveAttribute('aria-selected','true')
+  const article = page.getByRole('article')
+  await expect(article).toContainText('XLE')
+  await page.setViewportSize({width:360,height:810})
+  const picker = page.getByLabel('Historical review')
+  await picker.selectOption({label:'Event review'})
+  await expect(article).toContainText('Oracle')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await picker.selectOption({label:'Portfolio replay'})
+  await expect(article).toContainText('Situation 0')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await replay.press('ArrowLeft')
+  await expect(page.getByRole('tab',{name:'Companies'})).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(replay).toBeFocused()
+  await expect(article).toContainText('XLE')
+})
+
 test('snapshot retry, stale editorial and failed refresh',async ({page})=>{
   let calls=0
   await page.route('**/data.json',route=>++calls===2?route.continue():route.fulfill({status:503}))

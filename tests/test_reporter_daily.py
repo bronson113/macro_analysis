@@ -4,6 +4,9 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
+import pytest
+
+from macro_matrix import MacroMatrixEngine
 from reporter import MacroReporter
 
 
@@ -103,3 +106,79 @@ def test_failed_valuation_feed_cannot_create_current_notable(tmp_path):
     assert "Stale interpretation" not in report
     assert "STALE · Multpl · last observation 2026-11-23 · network" in report
     assert "Shiller PE Ratio | N/A" in report
+
+
+def _neutral_regime(policy="NEUTRAL", liquidity="SCARCE", quality="OK"):
+    quadrant = MacroMatrixEngine().classify_situation(policy, liquidity, quality=quality)
+    return {
+        "policy": {"state": policy, "quality": "OK"},
+        "liquidity": {"state": liquidity, "quality": quality},
+        "quadrant": quadrant,
+        "data_quality": quadrant["data_quality"],
+    }
+
+
+@pytest.mark.parametrize("policy,liquidity,corroboration,disconfirmation", [
+    ("NEUTRAL", "SCARCE", "wider high-yield OAS", "calendar effects"),
+    ("NEUTRAL", "ABUNDANT", "overnight reverse repos", "temporary Treasury drawdown"),
+    ("NEUTRAL", "NEUTRAL", "rising unemployment claims", "steady hiring"),
+    ("RESTRICTIVE", "NEUTRAL", "falling interest coverage", "lower issuance costs"),
+    ("ACCOMMODATIVE", "NEUTRAL", "steady payroll growth", "rising unemployment claims"),
+])
+def test_neutral_research_is_confined_to_interpretation(
+    tmp_path, policy, liquidity, corroboration, disconfirmation
+):
+    regime = _neutral_regime(policy, liquidity)
+    # This is the matrix's real output when both measured axes are usable
+    # and neutrality alone withholds the quadrant.
+    assert regime["data_quality"]["quality"] == "INSUFFICIENT_DATA"
+    report = render(tmp_path, macro_regime=regime)
+    interpretation = report.split("## Interpretation\n")[1].split("## Data Quality\n")[0]
+    assert report.count("**Research question**") == 1
+    assert "**Research question**" in interpretation and "?" in interpretation
+    assert corroboration in interpretation and disconfirmation in interpretation
+    assert "**Situation 0**" in report
+    assert "No meaningful sector differentiation from current evidence." in report
+    assert "Sector Evidence Ranking" not in report
+
+
+@pytest.mark.parametrize("axis,changes", [
+    ("policy", {"state": None}),
+    ("liquidity", {"state": "INSUFFICIENT_DATA"}),
+    ("policy", {"quality": None}),
+    ("liquidity", {"quality": "STALE"}),
+    ("policy", {"quality": "INSUFFICIENT_DATA"}),
+    ("liquidity", {"quality": "INDETERMINATE_CONFLICT"}),
+    ("data_quality", {"policy_quality": "STALE"}),
+    ("data_quality", {"quality": "INDETERMINATE_CONFLICT"}),
+    ("data_quality", {"conflicts": ["Core regime inputs are materially contradictory"]}),
+    ("liquidity", {"pressure_flags": ["EFFR_IORB", "SOFR_IORB"]}),
+    ("liquidity", {"effr_iorb_pressure": True, "sofr_iorb_pressure": True}),
+])
+def test_neutral_research_withheld_when_evidence_fails(tmp_path, axis, changes):
+    regime = _neutral_regime()
+    regime[axis].update(changes)
+    report = render(tmp_path, macro_regime=regime)
+    assert "**Research question**" not in report
+    assert "**Situation 0**" in report
+
+
+def test_one_flag_allows_a_conditional_question_without_changing_the_gate(tmp_path):
+    regime = _neutral_regime(quality="PARTIAL")
+    regime["data_quality"]["conflicts"] = ["EFFR_IORB"]
+    regime["liquidity"].update(pressure_flags=["EFFR_IORB"], effr_iorb_pressure=True)
+    report = render(tmp_path, macro_regime=regime)
+    assert "**Research question**" in report
+    assert "**Situation 0**" in report and "**PARTIAL**" in report
+
+
+def test_neutrality_cannot_override_failed_core_fetch_or_unexplained_missing_evidence(tmp_path):
+    regime = _neutral_regime()
+    failed = {"fetch_key": "reverse_repo", "status": "ERROR", "fetch_time": "2026-12-24T12:00:00"}
+    assert "**Research question**" not in render(tmp_path, macro_regime=regime, source_health=[failed])
+    failed["fetch_key"] = "shiller_pe"
+    assert "**Research question**" in render(tmp_path, macro_regime=regime, source_health=[failed])
+    regime["quadrant"].pop("withheld_for_neutrality_only")
+    assert "**Research question**" not in render(tmp_path, macro_regime=regime)
+    regime["quadrant"] = MacroMatrixEngine().classify_situation("NEUTRAL", "SCARCE", quality="INSUFFICIENT_DATA")
+    assert "**Research question**" not in render(tmp_path, macro_regime=regime)

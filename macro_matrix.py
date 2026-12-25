@@ -158,6 +158,14 @@ class MacroMatrixEngine:
             return {
                 **common,
                 "situation_id": 0,
+                # The legacy aggregate label conflates a neutral measurement
+                # with missing evidence. Preserve it for existing consumers.
+                "withheld_for_neutrality_only": (
+                    normalized_quality in {"OK", "PARTIAL"}
+                    and normalized_policy in POLICY_STATES
+                    and normalized_liquidity in LIQUIDITY_STATES
+                    and "NEUTRAL" in (normalized_policy, normalized_liquidity)
+                ),
                 "name": "NO ACTIONABLE MACRO QUADRANT",
                 "rates_label": (
                     "Policy stance: Unavailable"
