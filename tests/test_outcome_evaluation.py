@@ -404,6 +404,7 @@ class TestOutcomeEvaluation(unittest.TestCase):
                 "bs_label": "Expanding",
             }
             analyzer.evidence_engine.generate_assessments = lambda *args: [signal()]
+            analyzer.raw_engine.output_dir = Path(tmp_dir)
             analyzer.raw_engine.build_raw_payload = lambda **kwargs: {}
             analyzer.mechanical_analyst.analyze_raw_payload = lambda payload: {}
 

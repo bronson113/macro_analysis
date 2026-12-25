@@ -27,7 +27,7 @@ import valuation
 import scheduler
 from storage import MacroStorage
 from fetcher import MacroFetcher
-from analyzer import MacroAnalyzer
+from analyzer import MacroAnalyzer, _monthly_yoy
 from valuation import SectorValuationEngine
 from ai_ecosystem import AIRoboticsEcosystemTracker
 from macro_matrix import MacroMatrixEngine
@@ -68,6 +68,32 @@ class TestMacroPipeline(unittest.TestCase):
         latest = self.storage.get_latest_observation("test_metric")
         self.assertIsNotNone(latest)
         self.assertEqual(latest["value"], 101.2)
+
+    def test_monthly_growth_compares_exact_year_ago_and_keeps_zeroes(self):
+        frame = pd.DataFrame({"date": pd.date_range("2025-01-01", periods=14, freq="MS"), "value": [100.0]*14})
+        self.assertIsNone(_monthly_yoy(frame.drop(index=1)))
+        self.assertEqual(_monthly_yoy(frame.drop(index=3)), 0.0)
+        frame.loc[13, "value"] = 104
+        self.assertAlmostEqual(_monthly_yoy(frame), 4.0)
+
+    def test_published_sahm_series_requires_matching_unemployment_period(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = MacroStorage(
+                indicators_csv=Path(tmp)/"ind.csv", observations_csv=Path(tmp)/"obs.csv",
+                snapshots_csv=Path(tmp)/"snap.csv", news_csv=Path(tmp)/"news.csv", run_logs_csv=Path(tmp)/"logs.csv",
+            )
+            analyzer = MacroAnalyzer(storage)
+            def save(key, day, value):
+                storage.save_observations(key, pd.DataFrame([{"date": day, "value": value}]))
+            self.assertEqual(config.FRED_SERIES["sahm_realtime"]["id"], "SAHMREALTIME")
+            save("unemployment_rate", "2025-01-01", 4.2)
+            self.assertIsNone(analyzer.analyze_labor_and_inflation()["sahm_rule_triggered"])
+            save("sahm_realtime", "2025-01-01", 0.5)
+            self.assertTrue(analyzer.analyze_labor_and_inflation()["sahm_rule_triggered"])
+            save("unemployment_rate", "2025-02-01", 4.0)
+            self.assertIsNone(analyzer.analyze_labor_and_inflation()["sahm_rule_triggered"])
+            save("sahm_realtime", "2025-02-01", 0.0)
+            self.assertIs(analyzer.analyze_labor_and_inflation()["sahm_rule_triggered"], False)
 
     def test_01a_uninterpreted_news_cannot_change_sector_evidence_score(self):
         """A future keyword-scoring rule must not affect a sector evidence assessment."""
@@ -473,6 +499,7 @@ class TestMacroPipeline(unittest.TestCase):
         """Daily-job callers need source health totals without parsing fetcher output."""
         health_counts = {"FRED": {"CURRENT": 20, "ERROR": 1}, "YAHOO": {"CURRENT": 6}}
         with patch("scheduler.MacroFetcher") as fetcher_class, \
+             patch("weekly_digest.run_weekly_digest"), \
              patch("scheduler.MacroAnalyzer"), \
              patch("scheduler.MacroReporter") as reporter_class:
             fetcher = fetcher_class.return_value
@@ -486,6 +513,13 @@ class TestMacroPipeline(unittest.TestCase):
             result = scheduler.run_daily_job()
 
         self.assertEqual(result["source_status_counts"], health_counts)
+
+    def test_scheduler_keeps_previous_report_when_capture_returns_no_observations(self):
+        with patch("scheduler.MacroFetcher") as fetcher, patch("scheduler.MacroAnalyzer") as analyzer:
+            for status in ("FAILED", "PARTIAL"):
+                fetcher.return_value.fetch_all.return_value = {"status": status, "total_records": 0}
+                self.assertEqual(scheduler.run_daily_job()["status"], "ERROR")
+                analyzer.assert_not_called()
 
     def test_01d3_prefetch_fred_runs_active_series_concurrently(self):
         """GitHub Actions FRED prefetch should overlap active series downloads."""
@@ -508,7 +542,9 @@ class TestMacroPipeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch("prefetch_fred._download_one", side_effect=fake_download):
             prefetch_fred.prefetch_all(cache_dir=Path(tmp), max_workers=4)
 
-        self.assertEqual(set(downloaded), config.ACTIVE_FRED_SERIES_KEYS)
+        ids = [config.FRED_SERIES[key]["id"] for key in downloaded]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(set(ids), {config.FRED_SERIES[k]["id"] for k in config.ACTIVE_FRED_SERIES_KEYS})
         self.assertGreaterEqual(max_active, 2)
 
     def test_01e_fred_fetch_uses_requests_fallback_after_urlopen_failure(self):

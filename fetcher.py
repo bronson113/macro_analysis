@@ -131,7 +131,11 @@ class MacroFetcher:
         # Check local pre-fetched cache first (unless urlopen is mocked in unit tests)
         is_mocked = "Mock" in str(type(urllib.request.urlopen))
         cached_path = CACHE_DIR / "fred" / f"{series_id}.csv"
-        if not is_mocked and cached_path.exists() and cached_path.stat().st_size > 0:
+        # Never re-stamp yesterday's download as a new release after a network failure.
+        if not is_mocked and cached_path.is_file() and (
+            datetime.fromtimestamp(cached_path.stat().st_mtime).date() == datetime.now().date()
+            and 0 <= time.time() - cached_path.stat().st_mtime <= 3600
+        ):
             try:
                 content = cached_path.read_bytes()
                 content_start = content[:200].lower()

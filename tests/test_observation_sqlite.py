@@ -12,7 +12,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from storage import MacroStorage
-from observation_sqlite import ObservationSQLiteStore
+from observation_sqlite import ObservationSQLiteStore, read_observations
 
 
 def sqlite_storage(database: Path) -> MacroStorage:
@@ -29,6 +29,21 @@ def sqlite_storage(database: Path) -> MacroStorage:
 
 
 class TestObservationSQLite(unittest.TestCase):
+    def test_date_and_latest_declared_availability_both_limit_visibility(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            storage = sqlite_storage(Path(temp_dir) / "observations.sqlite")
+            storage.save_observations("rate", pd.DataFrame([
+                {"date": "2026-12-01", "value": 1, "vintage_date": "2026-12-02"},
+                {"date": "2026-12-01", "value": 2, "vintage_date": "2026-12-03", "publication_date": "2026-12-10"},
+                {"date": "2026-12-15", "value": 3, "vintage_date": "2026-12-04"},
+            ]))
+            for day, expected in (("2026-12-05", 1), ("2026-12-10", 2), ("2026-12-15", 3)):
+                self.assertEqual(storage.get_latest_observation("rate", as_of=day)["value"], expected)
+                series = storage.get_indicator_series("rate", as_of=day)
+                self.assertEqual(series.iloc[-1]["value"], expected)
+            self.assertIsNone(storage.get_latest_observation("rate", as_of="2026-12-01"))
+            self.assertEqual(storage.get_latest_observation("rate")["value"], 3)
+
     def test_sqlite_reads_latest_and_as_of_revisions_and_retains_unknown_columns(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             storage = sqlite_storage(Path(temp_dir) / "observations.sqlite")
@@ -148,7 +163,7 @@ class TestObservationSQLite(unittest.TestCase):
         self.assertEqual(revisions.iloc[0]["value"], 1.1)
         self.assertEqual(revisions.iloc[0]["operator_note"], "keep")
 
-    def test_weekly_digest_bulk_loads_the_sqlite_store(self):
+    def test_weekly_digest_only_reads_requested_sqlite_series(self):
         from weekly_digest import WeeklyDigestGenerator
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -162,10 +177,26 @@ class TestObservationSQLite(unittest.TestCase):
             })
             digest = WeeklyDigestGenerator(observations_path=database)
 
-            observations = digest._load_observations()
+            observations = digest._load_observations("cpi")
 
         self.assertEqual(observations["indicator_key"].tolist(), ["cpi"])
         self.assertEqual(observations.iloc[0]["value"], 3.0)
+
+    def test_selective_reads_do_not_inflate_unrelated_series_or_modify_database(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "observations.sqlite"
+            store = ObservationSQLiteStore(path)
+            store.replace_all({
+                key: pd.DataFrame([{"date": "2026-09-01", "value": value}])
+                for key, value in (("cpi", 3.0), ("dff", 4.1), ("gdp", 33000.0))
+            })
+            initial = path.read_bytes()
+            with patch.object(ObservationSQLiteStore, "_decompress", wraps=store._decompress) as decode:
+                self.assertTrue(read_observations(path, keys=[]).empty)
+                selected = read_observations(path, keys=["gdp", "cpi", "unknown"])
+                self.assertEqual(selected["indicator_key"].tolist(), ["cpi", "gdp"])
+                self.assertEqual(decode.call_count, 2)
+            self.assertEqual(initial, path.read_bytes())
 
     def test_backfill_bulk_loads_the_sqlite_store(self):
         import backfill_snapshots

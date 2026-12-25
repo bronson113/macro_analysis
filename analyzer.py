@@ -14,7 +14,10 @@ from mechanical_analyst import MechanicalMacroAnalyst
 from macro_matrix import MacroMatrixEngine
 from recommendations import SectorEvidenceEngine
 from consensus import interpret_consensus
-from macro_regime import classify_liquidity_level, classify_policy_level
+from macro_regime import (
+    DFF_MAX_AGE_DAYS, FED_ASSETS_MAX_AGE_DAYS,
+    classify_liquidity_level, classify_policy_level,
+)
 
 
 def _to_billions(value: Optional[float], unit_scale: str) -> Optional[float]:
@@ -32,6 +35,17 @@ def _value_on_or_before(df: pd.DataFrame, target_date: pd.Timestamp) -> Optional
     if eligible.empty:
         return None
     return eligible.iloc[-1]["value"]
+
+
+def _monthly_yoy(frame: pd.DataFrame) -> Optional[float]:
+    """A missing month must never turn a thirteen-month change into YoY."""
+    if frame.empty:
+        return None
+    latest = frame.iloc[-1]
+    base = frame.loc[frame["date"] == latest["date"] - pd.DateOffset(years=1), "value"]
+    if base.empty or pd.isna(base.iloc[-1]) or not base.iloc[-1] or pd.isna(latest["value"]):
+        return None
+    return float((latest["value"] / base.iloc[-1] - 1.0) * 100)
 
 
 def _classify_fear_greed(score: Optional[float]) -> Optional[str]:
@@ -109,11 +123,24 @@ class MacroAnalyzer:
     def _load_regime_series(self, as_of: Optional[pd.Timestamp] = None) -> Dict[str, pd.DataFrame]:
         """Load the point-in-time inputs consumed by the pure regime module."""
 
-        def series(*keys: str, limit: Optional[int] = None) -> pd.DataFrame:
+        def series(*keys: str) -> pd.DataFrame:
             for key in keys:
+                if hasattr(self.storage, "get_observation_revisions"):
+                    # Earlier weekly anchors and momentum targets each need
+                    # their own vintage. Resolving to today's vintage here
+                    # would erase the evidence available on those dates.
+                    frame = self.storage.get_observation_revisions(key)
+                    if not frame.empty:
+                        # Match MacroStorage's rule for mixed legacy series.
+                        dates = ["release_date", "publication_date", "vintage_date"]
+                        known = frame.reindex(columns=dates).notna().any(axis=1)
+                        if known.any():
+                            frame = frame.loc[known]
+                        return frame
+                    continue
                 frame = self.storage.get_indicator_series(
                     key,
-                    limit=limit,
+                    limit=None,
                     as_of=as_of,
                     include_metadata=True,
                     # Existing installations have legacy rows without vintage
@@ -179,6 +206,7 @@ class MacroAnalyzer:
         self,
         as_of: Optional[pd.Timestamp] = None,
         consensus_records: Optional[Iterable[Mapping[str, Any]]] = None,
+        *, diagnostics: Optional[Mapping[str, Mapping[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Assemble current level states, overlays, and a pure matrix result."""
 
@@ -205,10 +233,14 @@ class MacroAnalyzer:
             current_assets = liquidity.get("fed_assets_billion")
         if current_assets is None and liquidity.get("fed_assets_millions") is not None:
             current_assets = float(liquidity["fed_assets_millions"]) / 1000.0
+        # The classifiers retain stale values for audit. A survey comparison
+        # needs a current baseline independently for each axis.
+        dff_age = policy.get("dff_age_days")
+        assets_age = liquidity.get("fed_assets_age_days")
         consensus = dict(interpret_consensus(
             consensus_records,
-            policy.get("dff_value"),
-            current_assets,
+            policy.get("dff_value") if dff_age is not None and 0 <= dff_age <= DFF_MAX_AGE_DAYS else None,
+            current_assets if assets_age is not None and 0 <= assets_age <= FED_ASSETS_MAX_AGE_DAYS else None,
             analysis_date,
         ))
         consensus.setdefault("policy", consensus.get("policy_direction"))
@@ -218,18 +250,17 @@ class MacroAnalyzer:
 
         # These diagnostics remain interpretation context. They are never used
         # to infer either matrix axis.
-        try:
-            macro_context = self.analyze_labor_and_inflation()
-        except Exception:
-            macro_context = {}
-        try:
-            yield_context = self.analyze_yield_curve()
-        except Exception:
-            yield_context = {}
-        try:
-            net_liquidity_context = self.calculate_net_liquidity()
-        except Exception:
-            net_liquidity_context = {}
+        # Daily generation has already read each series. Reuse that snapshot
+        # and avoid mixing in today's economic data on a historical run.
+        if diagnostics is None and analysis_date == pd.Timestamp.today().normalize():
+            diagnostics = {
+                "labor": self.analyze_labor_and_inflation(),
+                "yields": self.analyze_yield_curve(),
+                "liquidity": self.calculate_net_liquidity(),
+            }
+        macro_context = (diagnostics or {}).get("labor", {})
+        yield_context = (diagnostics or {}).get("yields", {})
+        net_liquidity_context = (diagnostics or {}).get("liquidity", {})
         momentum = {
             "policy_30d": policy.get("momentum_30d"),
             "policy_30d_value": policy.get("momentum_30d_value"),
@@ -260,6 +291,13 @@ class MacroAnalyzer:
             "liquidity_quality": liquidity.get("quality"),
             "policy_reasons": list(policy.get("reasons") or []),
             "liquidity_reasons": list(liquidity.get("reasons") or []),
+            "future_rows_excluded": {
+                **policy["future_rows_excluded"], **liquidity["future_rows_excluded"]
+            },
+            "history_vintage_status": {
+                "policy": policy["history_vintage_status"],
+                "liquidity": liquidity["history_vintage_status"],
+            },
             "input_ages": {
                 "dff": policy.get("dff_age_days"),
                 "core_pce": policy.get("core_pce_age_days"),
@@ -281,7 +319,7 @@ class MacroAnalyzer:
             "consensus": consensus,
             "data_quality": data_quality,
             "cpi_yoy": macro_context.get("cpi_yoy"),
-            "sahm_rule_triggered": macro_context.get("sahm_rule_triggered", False),
+            "sahm_rule_triggered": macro_context.get("sahm_rule_triggered"),
             "spread_10y_2y": yield_context.get("spread_10y_2y"),
             "m2_yoy": net_liquidity_context.get("m2_yoy"),
             "missing_inputs": policy.get("reasons", []) + liquidity.get("reasons", []),
@@ -350,13 +388,13 @@ class MacroAnalyzer:
         }
 
     def get_latest_value(self, key: str) -> Optional[float]:
-        obs = self.storage.get_latest_observation(key)
+        obs = self.storage.get_latest_observation(key, as_of=datetime.now().date())
         return obs["value"] if obs else None
 
     def calculate_net_liquidity(self) -> Dict[str, Any]:
-        fed_assets_obs = self.storage.get_latest_observation("fed_total_assets")
-        tga_obs = self.storage.get_latest_observation("tga_balance")
-        rrp_obs = self.storage.get_latest_observation("reverse_repo")
+        fed_assets_obs = self.storage.get_latest_observation("fed_total_assets", as_of=datetime.now().date())
+        tga_obs = self.storage.get_latest_observation("tga_balance", as_of=datetime.now().date())
+        rrp_obs = self.storage.get_latest_observation("reverse_repo", as_of=datetime.now().date())
 
         missing_components = [
             key for key, obs in [
@@ -385,9 +423,9 @@ class MacroAnalyzer:
         rrp = _to_billions(rrp_obs["value"], "billions")
         net_liquidity = fed_assets_b - tga - rrp
 
-        df_assets = self.storage.get_indicator_series("fed_total_assets", limit=90)
-        df_tga = self.storage.get_indicator_series("tga_balance", limit=90)
-        df_rrp = self.storage.get_indicator_series("reverse_repo", limit=90)
+        df_assets = self.storage.get_indicator_series("fed_total_assets", limit=90, as_of=datetime.now().date(), allow_legacy=True)
+        df_tga = self.storage.get_indicator_series("tga_balance", limit=90, as_of=datetime.now().date(), allow_legacy=True)
+        df_rrp = self.storage.get_indicator_series("reverse_repo", limit=90, as_of=datetime.now().date(), allow_legacy=True)
 
         change_30d = None
         current_date = pd.to_datetime(fed_assets_obs["date"])
@@ -403,13 +441,8 @@ class MacroAnalyzer:
             prev_net_liq = prev_assets_b - prev_tga - prev_rrp
             change_30d = net_liquidity - prev_net_liq
 
-        df_m2 = self.storage.get_indicator_series("m2_money_supply", limit=13)
-        m2_yoy = None
-        if not df_m2.empty and len(df_m2) >= 13:
-            current_m2 = df_m2.iloc[-1]["value"]
-            year_ago_m2 = df_m2.iloc[0]["value"]
-            if year_ago_m2:
-                m2_yoy = ((current_m2 / year_ago_m2) - 1.0) * 100.0
+        df_m2 = self.storage.get_indicator_series("m2_money_supply", limit=13, as_of=datetime.now().date(), allow_legacy=True)
+        m2_yoy = _monthly_yoy(df_m2)
 
         return {
             "net_liquidity": round(net_liquidity, 2),
@@ -424,10 +457,10 @@ class MacroAnalyzer:
         }
 
     def analyze_policy_stance(self) -> Dict[str, Any]:
-        df_rates = self.storage.get_indicator_series("dff", limit=90)
+        df_rates = self.storage.get_indicator_series("dff", limit=90, as_of=datetime.now().date(), allow_legacy=True)
         source = "dff"
         if df_rates.empty:
-            df_rates = self.storage.get_indicator_series("effr", limit=24)
+            df_rates = self.storage.get_indicator_series("effr", limit=24, as_of=datetime.now().date(), allow_legacy=True)
             source = "effr"
 
         if df_rates.empty:
@@ -494,7 +527,7 @@ class MacroAnalyzer:
         if s10_3m is None and t10 is not None and t3m is not None:
             s10_3m = t10 - t3m
 
-        regime = "Normal (Steep)"
+        regime = "Unavailable"
         if s10_2 is not None:
             if s10_2 < 0:
                 regime = "Inverted (Recession Warning)"
@@ -504,9 +537,9 @@ class MacroAnalyzer:
                 regime = "Normal (Steep)"
 
         return {
-            "treasury_10y": round(t10, 2) if t10 else None,
-            "treasury_2y": round(t2, 2) if t2 else None,
-            "treasury_3m": round(t3m, 2) if t3m else None,
+            "treasury_10y": round(t10, 2) if t10 is not None else None,
+            "treasury_2y": round(t2, 2) if t2 is not None else None,
+            "treasury_3m": round(t3m, 2) if t3m is not None else None,
             "spread_10y_2y": round(s10_2, 2) if s10_2 is not None else None,
             "spread_10y_3m": round(s10_3m, 2) if s10_3m is not None else None,
             "regime": regime
@@ -517,7 +550,7 @@ class MacroAnalyzer:
         ig_oas = self.get_latest_value("invest_grade_oas")
         nfci = self.get_latest_value("chicago_fed_nfci")
 
-        regime = "Benign (Tight Spreads)"
+        regime = "Unavailable"
         if hy_oas is not None:
             if hy_oas > REGIME_THRESHOLDS["high_yield_panic"]:
                 regime = "CRISIS / PANIC (Extreme Credit Stress)"
@@ -529,9 +562,9 @@ class MacroAnalyzer:
                 regime = "Normal / Fairly Priced"
 
         return {
-            "high_yield_oas": round(hy_oas, 2) if hy_oas else None,
-            "invest_grade_oas": round(ig_oas, 2) if ig_oas else None,
-            "chicago_fed_nfci": round(nfci, 2) if nfci else None,
+            "high_yield_oas": round(hy_oas, 2) if hy_oas is not None else None,
+            "invest_grade_oas": round(ig_oas, 2) if ig_oas is not None else None,
+            "chicago_fed_nfci": round(nfci, 2) if nfci is not None else None,
             "regime": regime
         }
 
@@ -542,11 +575,11 @@ class MacroAnalyzer:
         crude = self.get_latest_value("crude_oil")
         gold = self.get_latest_value("gold")
         copper = self.get_latest_value("copper")
-        cnn_fg_obs = self.storage.get_latest_observation("cnn_fear_greed_index")
+        cnn_fg_obs = self.storage.get_latest_observation("cnn_fear_greed_index", as_of=datetime.now().date())
         cnn_fg = cnn_fg_obs["value"] if cnn_fg_obs else None
         cnn_fg_rating = _classify_fear_greed(cnn_fg)
         cnn_fg_signal = _fear_greed_signal(cnn_fg_rating)
-        shiller_pe_obs = self.storage.get_latest_observation("shiller_pe")
+        shiller_pe_obs = self.storage.get_latest_observation("shiller_pe", as_of=datetime.now().date())
         shiller_pe = shiller_pe_obs["value"] if shiller_pe_obs else None
         shiller_pe_rating = _classify_shiller_pe(shiller_pe)
         shiller_pe_signal = _shiller_pe_signal(shiller_pe_rating)
@@ -573,7 +606,7 @@ class MacroAnalyzer:
                 shiller_pe_rating = "Stale"
                 shiller_pe_signal = "Shiller PE reading has an invalid date; refresh the fetch job before using it."
 
-        vix_state = "Low Volatility (Complacency)"
+        vix_state = "Unavailable" if vix is None else "Low volatility"
         if vix is not None:
             if vix > REGIME_THRESHOLDS["vix_panic"]:
                 vix_state = "High Panic / Disruption (>30)"
@@ -581,12 +614,12 @@ class MacroAnalyzer:
                 vix_state = "Elevated Volatility (20-30)"
 
         return {
-            "vix": round(vix, 2) if vix else None,
-            "dxy": round(dxy, 2) if dxy else None,
-            "sp500": round(sp500, 2) if sp500 else None,
-            "crude_oil": round(crude, 2) if crude else None,
-            "gold": round(gold, 2) if gold else None,
-            "copper": round(copper, 2) if copper else None,
+            "vix": round(vix, 2) if vix is not None else None,
+            "dxy": round(dxy, 2) if dxy is not None else None,
+            "sp500": round(sp500, 2) if sp500 is not None else None,
+            "crude_oil": round(crude, 2) if crude is not None else None,
+            "gold": round(gold, 2) if gold is not None else None,
+            "copper": round(copper, 2) if copper is not None else None,
             "vix_state": vix_state,
             "cnn_fear_greed_index": round(cnn_fg, 2) if cnn_fg is not None else None,
             "cnn_fear_greed_rating": cnn_fg_rating,
@@ -599,45 +632,37 @@ class MacroAnalyzer:
         }
 
     def analyze_labor_and_inflation(self) -> Dict[str, Any]:
-        unemployment = self.get_latest_value("unemployment_rate")
+        unrate = self.storage.get_latest_observation("unemployment_rate", as_of=datetime.now().date())
+        unemployment = unrate["value"] if unrate else None
         payrolls = self.get_latest_value("nonfarm_payrolls")
         initial_claims = self.get_latest_value("initial_claims")
         be_5y = self.get_latest_value("breakeven_5y")
         be_10y = self.get_latest_value("breakeven_10y")
 
-        df_cpi = self.storage.get_indicator_series("cpi", limit=13)
-        cpi_yoy = None
-        if not df_cpi.empty and len(df_cpi) >= 13:
-            current_cpi = df_cpi.iloc[-1]['value']
-            year_ago_cpi = df_cpi.iloc[0]['value']
-            if year_ago_cpi:
-                cpi_yoy = ((current_cpi / year_ago_cpi) - 1.0) * 100.0
+        df_cpi = self.storage.get_indicator_series("cpi", limit=13, as_of=datetime.now().date(), allow_legacy=True)
+        cpi_yoy = _monthly_yoy(df_cpi)
+        df_housing = self.storage.get_indicator_series("housing_starts", limit=13, as_of=datetime.now().date(), allow_legacy=True)
+        housing_yoy = _monthly_yoy(df_housing)
 
-        df_unemp = self.storage.get_indicator_series("unemployment_rate", limit=12)
-        sahm_rule_triggered = False
-        if not df_unemp.empty and len(df_unemp) >= 12:
-            ma_3mo = df_unemp['value'].tail(3).mean()
-            low_12mo = df_unemp['value'].min()
-            if (ma_3mo - low_12mo) >= 0.50:
-                sahm_rule_triggered = True
-
-        df_housing = self.storage.get_indicator_series("housing_starts", limit=13)
-        housing_yoy = None
-        if not df_housing.empty and len(df_housing) >= 13:
-            current_houst = df_housing.iloc[-1]['value']
-            year_ago_houst = df_housing.iloc[0]['value']
-            if year_ago_houst:
-                housing_yoy = ((current_houst / year_ago_houst) - 1.0) * 100.0
+        # A monthly UNRATE series can have gaps and annual revisions. Use
+        # the published real-time statistic for this optional risk check.
+        sahm = self.storage.get_latest_observation("sahm_realtime", as_of=datetime.now().date())
+        sahm_value = None
+        if sahm and unrate and sahm["date"] == unrate["date"]:
+            health = self.storage.get_latest_source_health(fetch_key="sahm_realtime")
+            if not health or (health["status"] == "CURRENT" and not health["is_stale"]):
+                sahm_value = float(sahm["value"])
 
         return {
-            "unemployment_rate": round(unemployment, 2) if unemployment else None,
-            "nonfarm_payrolls_k": round(payrolls, 1) if payrolls else None,
+            "unemployment_rate": round(unemployment, 2) if unemployment is not None else None,
+            "nonfarm_payrolls_k": round(payrolls, 1) if payrolls is not None else None,
             "initial_claims": int(initial_claims) if initial_claims else None,
-            "breakeven_5y": round(be_5y, 2) if be_5y else None,
-            "breakeven_10y": round(be_10y, 2) if be_10y else None,
-            "cpi_yoy": round(cpi_yoy, 2) if cpi_yoy else None,
-            "housing_yoy": round(housing_yoy, 2) if housing_yoy else None,
-            "sahm_rule_triggered": sahm_rule_triggered
+            "breakeven_5y": round(be_5y, 2) if be_5y is not None else None,
+            "breakeven_10y": round(be_10y, 2) if be_10y is not None else None,
+            "cpi_yoy": round(cpi_yoy, 2) if cpi_yoy is not None else None,
+            "housing_yoy": round(housing_yoy, 2) if housing_yoy is not None else None,
+            "sahm_realtime": sahm_value,
+            "sahm_rule_triggered": sahm_value >= 0.5 if sahm_value is not None else None,
         }
 
     def generate_full_snapshot(self) -> Dict[str, Any]:
@@ -659,7 +684,9 @@ class MacroAnalyzer:
         # Current levels, momentum, consensus, and data quality are assembled
         # by the pure regime boundary.  The legacy analyses above remain in
         # the report as interpretation context and diagnostics.
-        macro_regime = self.analyze_macro_regime(as_of=pd.Timestamp(today_str))
+        macro_regime = self.analyze_macro_regime(
+            as_of=pd.Timestamp(today_str), diagnostics={"labor": macro, "yields": yc, "liquidity": liq},
+        )
         regime_liq = macro_regime.get("liquidity", {})
         regime_policy = macro_regime.get("policy", {})
         consensus = macro_regime.get("consensus", {})
@@ -747,6 +774,10 @@ class MacroAnalyzer:
             "liquidity_momentum_90d_value": regime_liq.get("momentum_90d_value"),
             "consensus_policy_direction": consensus.get("policy_direction"),
             "consensus_balance_sheet_direction": consensus.get("balance_sheet_direction"),
+            "consensus_policy_quality": consensus.get("policy_quality"),
+            "consensus_balance_sheet_quality": consensus.get("balance_sheet_quality"),
+            "consensus_expected_policy_rate": consensus.get("expected_policy_rate"),
+            "consensus_policy_basis": consensus.get("policy_basis"),
             "consensus_expected_dff": consensus.get("expected_dff"),
             "consensus_expected_fed_assets": consensus.get("expected_fed_assets"),
             "consensus_survey_date": consensus.get("selected_survey_date"),

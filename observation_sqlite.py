@@ -7,7 +7,7 @@ import lzma
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from typing import Callable, Mapping, Optional, Union
+from typing import Callable, Iterable, Mapping, Optional, Union
 
 import pandas as pd
 
@@ -22,6 +22,12 @@ class ObservationSQLiteStore:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as connection:
+            # Reapplying auto_vacuum to a populated database can modify its
+            # SQLite header even on a status check. Only configure new stores.
+            if connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='observations'"
+            ).fetchone():
+                return
             # FULL auto-vacuum keeps the committed database compact as payloads
             # are replaced by later runs. Set it before creating the first table.
             connection.execute("PRAGMA page_size = 4096")
@@ -50,7 +56,9 @@ class ObservationSQLiteStore:
         # Keep the CSV header so each payload still describes its own schema.
         payload_frame = frame.drop(columns=["indicator_key"], errors="ignore")
         csv_bytes = payload_frame.to_csv(index=False, lineterminator="\n").encode("utf-8")
-        return lzma.compress(csv_bytes, preset=6)
+        # Fast XZ matches repeated vintage blocks well. The default preset
+        # both enlarged this ledger and forced a second, expensive repack.
+        return lzma.compress(csv_bytes, preset=1)
 
     @staticmethod
     def _decompress(payload: bytes) -> pd.DataFrame:
@@ -89,12 +97,16 @@ class ObservationSQLiteStore:
             frame.insert(0, "indicator_key", indicator_key)
         return frame
 
-    def read_all(self) -> pd.DataFrame:
-        """Decompress all indicators for reports and maintenance tools."""
+    def read_all(self, keys: Optional[Iterable[str]] = None) -> pd.DataFrame:
+        """Decompress only the requested series in one consistent SQLite read."""
+        names = tuple(keys) if keys is not None else ()
+        if keys is not None and not names:
+            return pd.DataFrame()
+        query = "SELECT indicator_key, payload FROM observations"
+        if names:
+            query += " WHERE indicator_key IN (" + ",".join("?" for _ in names) + ")"
         with closing(self._connect()) as connection:
-            rows = connection.execute(
-                "SELECT indicator_key, payload FROM observations ORDER BY indicator_key"
-            ).fetchall()
+            rows = connection.execute(query + " ORDER BY indicator_key", names).fetchall()
         frames = []
         for indicator_key, payload in rows:
             frame = self._decompress(payload)
@@ -183,15 +195,20 @@ class ObservationSQLiteStore:
         return row[0] if row else None
 
 
-def read_observations(path: Union[str, Path]) -> pd.DataFrame:
+def read_observations(
+    path: Union[str, Path], *, keys: Optional[Iterable[str]] = None,
+) -> pd.DataFrame:
     """Read a SQLite observation store or a legacy CSV fixture."""
     source = Path(path)
     if source.suffix.lower() in {".sqlite", ".sqlite3", ".db"}:
         if not source.exists():
             return pd.DataFrame()
-        return ObservationSQLiteStore(source).read_all()
+        return ObservationSQLiteStore(source).read_all(keys)
     try:
-        return pd.read_csv(source, low_memory=False)
+        frame = pd.read_csv(source, low_memory=False)
+        if keys is not None and "indicator_key" in frame:
+            return frame.loc[frame["indicator_key"].isin(keys)]
+        return frame
     except (FileNotFoundError, pd.errors.EmptyDataError):
         return pd.DataFrame()
 

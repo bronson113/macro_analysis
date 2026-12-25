@@ -7,10 +7,9 @@ whether the current macro quadrant is actionable.
 
 from __future__ import annotations
 
+import io
 import math
 import re
-import io
-from datetime import datetime
 from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import urljoin, urlsplit
 
@@ -26,6 +25,9 @@ CONSENSUS_TARGET_HORIZON_MONTHS = 6
 CONSENSUS_MAX_AGE_DAYS = 120
 CONSENSUS_POLICY_THRESHOLD_PP = 0.10
 CONSENSUS_BALANCE_SHEET_THRESHOLD_PCT = 0.5
+
+POLICY = "FED_FUNDS_RATE"
+ASSETS = "FED_BALANCE_SHEET_ASSETS"
 
 
 def _timestamp(value: Any) -> Optional[pd.Timestamp]:
@@ -52,7 +54,7 @@ def _finite_float(value: Any) -> Optional[float]:
     return numeric if math.isfinite(numeric) else None
 
 
-def _horizon_months(value: Any) -> Optional[float]:
+def _horizon_months(value: Any) -> Optional[int]:
     """Normalize a survey horizon while retaining support for numeric strings."""
 
     numeric = _finite_float(value)
@@ -60,7 +62,7 @@ def _horizon_months(value: Any) -> Optional[float]:
         return None
     if not float(numeric).is_integer():
         return None
-    return float(int(numeric))
+    return int(numeric)
 
 
 def _row_horizon_months(
@@ -68,7 +70,7 @@ def _row_horizon_months(
     survey_date: pd.Timestamp,
     target_date: Optional[pd.Timestamp],
     horizon_column: Any,
-) -> Optional[float]:
+) -> Optional[int]:
     """Normalize canonical, textual, and official-workbook horizons."""
     direct = _horizon_months(row.get(horizon_column)) if horizon_column is not None else None
     if direct is not None:
@@ -76,11 +78,11 @@ def _row_horizon_months(
     raw = str(row.get(horizon_column) or "") if horizon_column is not None else ""
     match = re.search(r"(\d+(?:\.\d+)?)\s*months?", raw, flags=re.IGNORECASE)
     if match:
-        return float(round(float(match.group(1))))
+        return _horizon_months(match.group(1))
     if target_date is None or target_date < survey_date:
         return None
     months = (target_date - survey_date).days / 30.4375
-    return float(round(months))
+    return round(months)
 
 
 def _empty_result(as_of: pd.Timestamp) -> dict[str, Any]:
@@ -99,6 +101,12 @@ def _empty_result(as_of: pd.Timestamp) -> dict[str, Any]:
         "horizon_months": None,
         "selected_horizon_months": None,
         "survey_age_days": None,
+        "publication_age_days": None,
+        "policy_quality": "UNAVAILABLE",
+        "balance_sheet_quality": "UNAVAILABLE",
+        "policy_basis": None,
+        "expected_policy_rate": None,
+        "expected_target_midpoint": None,
         "expected_dff": None,
         "expected_fed_assets": None,
         "current_dff": None,
@@ -113,6 +121,7 @@ def _empty_result(as_of: pd.Timestamp) -> dict[str, Any]:
         "parsing_status": None,
         "provider": None,
         "metrics": [],
+        "excluded_metrics": [],
     }
 
 
@@ -162,168 +171,214 @@ def _is_official_workbook(url: Any) -> bool:
     )
 
 
+def _horizon_rank(metric: Mapping[str, Any]) -> tuple[int, int]:
+    months = metric["horizon_months"]
+    return abs(months - CONSENSUS_TARGET_HORIZON_MONTHS), months
+
+
+def _eligible(months: int) -> bool:
+    return CONSENSUS_MIN_HORIZON_MONTHS <= months <= CONSENSUS_MAX_HORIZON_MONTHS
+
+
+def _metric_rows(record: Mapping[str, Any], survey_date: pd.Timestamp) -> Iterable[dict[str, Any]]:
+    """Read both normalized records and the original paired CSV format.
+
+    Older workbook rows stored the *policy* horizon at the top level even
+    when asset targets differed. Never apply it to a nested metric.
+    """
+    official = _is_official_workbook(record.get("source_url"))
+    metrics = _records_as_dicts(record.get("metrics"))
+    if not metrics and not official:
+        # Canonical single-horizon rows are also accepted by direct callers.
+        metrics = [
+            {"metric": key, "value": record.get(field), "unit": unit,
+             "target_date": record.get("target_date"), "horizon_months": record.get("horizon_months")}
+            for key, field, unit in (
+                (POLICY, "expected_dff", "percent"),
+                (ASSETS, "expected_fed_assets", "billions_usd"),
+            )
+        ]
+
+    for item in metrics:
+        key = item.get("metric")
+        if key not in (POLICY, ASSETS) or item.get("parsing_status", "OK") != "OK":
+            continue
+        horizon = _horizon_months(item.get("horizon_months"))
+        value = _finite_float(item.get("value"))
+        if horizon is None or value is None or (key == ASSETS and value <= 0):
+            continue
+        unit = "percent" if key == POLICY else "billions_usd"
+        if item.get("unit") not in (None, unit):
+            continue
+        target = _timestamp(item.get("target_date"))
+        if target is None:
+            if official or item.get("target_date") is not None or not _eligible(horizon):
+                continue
+            target = survey_date + pd.DateOffset(months=horizon)
+
+        metric = {
+            "metric": key, "horizon_months": horizon, "target_date": target,
+            "value": value, "unit": unit,
+            "source_url": item.get("source_url") or record.get("source_url"),
+            "parsing_status": "OK",
+        }
+        if item.get("period"):
+            metric["period"] = item["period"]
+        if key == POLICY:
+            # Legacy NY Fed sheets recorded Excel fractions with no unit.
+            if official and item.get("unit") is None and abs(value) <= 1:
+                metric["value"] = value * 100
+            metric["basis"] = item.get("basis") or ("TARGET_MIDPOINT" if official else "DFF")
+            if metric["basis"] not in ("TARGET_MIDPOINT", "DFF"):
+                continue
+        yield metric
+
+
+def _latest_survey(
+    records: Optional[Iterable[Mapping[str, Any]]], analysis_date: pd.Timestamp
+) -> Optional[tuple[pd.Timestamp, pd.Timestamp, Optional[str], list[dict[str, Any]]]]:
+    """Choose the latest released survey, then its latest visible revision."""
+    vintages: dict[tuple[pd.Timestamp, pd.Timestamp], list[dict[str, Any]]] = {}
+    providers = {}
+    for record in _records_as_dicts(records):
+        survey = _timestamp(record.get("survey_date") or record.get("reference_date")
+                            or record.get("survey_reference_date"))
+        raw_publication = record.get("publication_date") or record.get("release_date")
+        published = _timestamp(raw_publication)
+        if survey is None or record.get("parsing_status", "OK") != "OK":
+            continue
+        if _is_official_workbook(record.get("source_url")):
+            # A questionnaire date cannot establish results availability.
+            if published is None or published <= survey:
+                continue
+        elif published is None:
+            if raw_publication is not None:
+                continue
+            published = survey
+        if survey <= published <= analysis_date:
+            items = list(_metric_rows(record, survey))
+            if items:
+                key = (survey, published)
+                vintages.setdefault(key, []).extend(items)
+                providers[key] = record.get("provider")
+
+    if not vintages:
+        return None
+    survey, published = max(vintages)
+    items = vintages[survey, published]
+    # Reprocessing a paired legacy row in normalized units can change the
+    # CSV representation without changing the underlying survey release.
+    for key in sorted(vintages, reverse=True)[1:]:
+        if key[0] != survey or vintages[key] != items:
+            break
+        published = key[1]
+    return survey, published, providers[survey, published], items
+
+
 def interpret_consensus(
     records: Optional[Iterable[Mapping[str, Any]]],
     current_dff: Any,
     current_fed_assets: Any,
     as_of: Any,
 ) -> dict[str, Any]:
-    """Interpret the most relevant fresh survey horizon.
+    """Compare two independent paths within the latest released survey.
 
-    Only horizons from three through nine months are eligible.  The horizon
-    closest to six months is selected; a lower horizon wins an exact distance
-    tie.  Consensus is explicitly optional, so ``blocks_quadrant`` is always
-    ``False``.
+    Neither path can change the quadrant. Missing targets never borrow a
+    different horizon, another metric's date, or an older survey's forecast.
     """
-
     analysis_date = _timestamp(as_of)
+    result = _empty_result(analysis_date if analysis_date is not None else pd.NaT)
+    reasons = result["reasons"]
     if analysis_date is None:
-        # ``as_of`` is part of the public point-in-time interface.  Keep the
-        # result machine-readable even when a caller supplies a malformed date.
-        analysis_date = pd.NaT
-    result = _empty_result(analysis_date)
-    reasons: list[str] = []
-
-    if pd.isna(analysis_date):
-        result["reasons"] = ["Invalid analysis date"]
+        reasons.append("Invalid analysis date")
         return result
 
-    candidates: list[dict[str, Any]] = []
-    saw_horizon = False
-    saw_future = False
-    for raw_record in _records_as_dicts(records):
-        survey_date = _timestamp(
-            raw_record.get("survey_date")
-            or raw_record.get("reference_date")
-            or raw_record.get("survey_reference_date")
-        )
-        publication_date = _timestamp(
-            raw_record.get("publication_date") or raw_record.get("release_date")
-        )
-        if _is_official_workbook(raw_record.get("source_url")):
-            # Older stored workbook rows misused the questionnaire date.
-            if publication_date is None or (survey_date is not None and publication_date <= survey_date):
-                continue
-        elif publication_date is None:
-            publication_date = survey_date
-        horizon = _horizon_months(raw_record.get("horizon_months"))
-        if survey_date is None or publication_date is None:
-            continue
-        if horizon is None or not (
-            CONSENSUS_MIN_HORIZON_MONTHS <= horizon <= CONSENSUS_MAX_HORIZON_MONTHS
-        ):
-            continue
-        saw_horizon = True
-        if publication_date > analysis_date:
-            saw_future = True
-            continue
-        candidates.append(
-            {
-                "survey_date": survey_date,
-                "publication_date": publication_date,
-                "target_date": _timestamp(raw_record.get("target_date")),
-                "horizon_months": int(horizon),
-                "expected_dff": _finite_float(raw_record.get("expected_dff")),
-                "expected_fed_assets": _finite_float(raw_record.get("expected_fed_assets")),
-                "metric": raw_record.get("metric"),
-                "unit": raw_record.get("unit"),
-                "source_url": raw_record.get("source_url"),
-                "parsing_status": raw_record.get("parsing_status") or "OK",
-                "provider": raw_record.get("provider"),
-                "metrics": raw_record.get("metrics") or [],
-            }
-        )
-
-    if not candidates:
-        if saw_future and not saw_horizon:
-            reasons.append("No supported consensus horizon on or before as_of")
-        elif saw_future:
-            reasons.append("Consensus observations are dated after as_of")
-        elif saw_horizon:
-            reasons.append("No consensus observation on or before as_of")
-        else:
-            reasons.append(
-                "No consensus observation with a supported three-to-nine-month horizon"
-            )
-        result["reasons"] = reasons
+    latest = _latest_survey(records, analysis_date)
+    if latest is None:
+        reasons.append("No survey results available on or before the analysis date")
         return result
 
-    selected = min(
-        candidates,
-        key=lambda candidate: (
-            abs(candidate["horizon_months"] - CONSENSUS_TARGET_HORIZON_MONTHS),
-            candidate["horizon_months"],
-            # If a source repeats one horizon, prefer the newest publication
-            # vintage only after horizon distance and lower-horizon tie-breaks.
-            -candidate["publication_date"].value,
-            -candidate["survey_date"].value,
-        ),
-    )
-
-    survey_date = selected["survey_date"]
-    horizon = selected["horizon_months"]
+    survey, published, provider, items = latest
+    age = (analysis_date.normalize() - survey.normalize()).days
+    stale = age > CONSENSUS_MAX_AGE_DAYS
     result.update(
-        {
-            "survey_date": survey_date,
-            "selected_survey_date": survey_date,
-            "reference_date": survey_date,
-            "survey_reference_date": survey_date,
-            "publication_date": selected["publication_date"],
-            "target_date": selected["target_date"] or survey_date + pd.DateOffset(months=horizon),
-            "selected_target_date": selected["target_date"] or survey_date + pd.DateOffset(months=horizon),
-            "horizon_months": horizon,
-            "selected_horizon_months": horizon,
-            "expected_dff": selected["expected_dff"],
-            "expected_fed_assets": selected["expected_fed_assets"],
-            "current_dff": _finite_float(current_dff),
-            "current_fed_assets": _finite_float(current_fed_assets),
-            "metric": selected.get("metric"),
-            "unit": selected.get("unit"),
-            "source_url": selected.get("source_url"),
-            "parsing_status": selected.get("parsing_status"),
-            "provider": selected.get("provider"),
-            "metrics": selected.get("metrics") or [],
-        }
+        survey_date=survey, selected_survey_date=survey, reference_date=survey,
+        survey_reference_date=survey, publication_date=published, survey_age_days=age,
+        publication_age_days=(analysis_date.normalize() - published.normalize()).days,
+        current_dff=_finite_float(current_dff), current_fed_assets=_finite_float(current_fed_assets),
+        source_url=items[0].get("source_url"), parsing_status="OK", provider=provider,
     )
+    if stale:
+        reasons.append(f"Survey is stale ({age} days since reference date, maximum {CONSENSUS_MAX_AGE_DAYS})")
 
-    age_days = int((analysis_date.normalize() - selected["publication_date"].normalize()).days)
-    result["survey_age_days"] = age_days
+    selected = {}
+    for item in items:
+        key = item["metric"]
+        horizon = item["horizon_months"]
+        if not _eligible(horizon) or (not stale and item["target_date"] <= analysis_date):
+            reason = (f"{horizon}-month horizon outside 3–9 months" if not _eligible(horizon)
+                      else "target has elapsed")
+            result["excluded_metrics"].append({**item, "reason": reason})
+            reasons.append(f"{'Policy' if key == POLICY else 'Fed assets'} excluded ({reason})")
+            continue
+        if key not in selected or _horizon_rank(item) < _horizon_rank(selected[key]):
+            selected[key] = item
 
-    expected_dff = selected["expected_dff"]
+    policy = selected.get(POLICY)
+    assets = selected.get(ASSETS)
+    result["metrics"] = [item for item in (policy, assets) if item]
+    # Preserve the original summary fields for single-horizon clients.
+    primary = policy or assets
+    if primary:
+        result.update(
+            target_date=primary["target_date"], selected_target_date=primary["target_date"],
+            horizon_months=primary["horizon_months"], selected_horizon_months=primary["horizon_months"],
+            metric=f"{POLICY}_AND_{ASSETS}" if policy and assets else primary["metric"],
+            unit="percent_and_billions_usd" if policy and assets else primary["unit"],
+            source_url=primary["source_url"],
+        )
+
     current_rate = result["current_dff"]
-    expected_assets = selected["expected_fed_assets"]
     current_assets = result["current_fed_assets"]
-    if expected_dff is None:
-        reasons.append("Consensus survey omits expected DFF")
-    if expected_assets is None:
-        reasons.append("Consensus survey omits expected Fed assets")
-    if current_rate is None:
+    if not policy:
+        reasons.append("No eligible policy median")
+    elif stale:
+        result["policy_quality"] = "STALE"
+    elif current_rate is None:
         reasons.append("Current DFF is unavailable")
-    if current_assets is None:
-        reasons.append("Current Fed assets are unavailable")
-    if current_assets is not None and current_assets <= 0:
-        reasons.append("Current Fed assets must be positive for percentage comparison")
-
-    if not reasons:
-        policy_delta = expected_dff - current_rate
-        balance_sheet_delta_pct = 100.0 * (expected_assets - current_assets) / current_assets
-        result["policy_change_pp"] = round(policy_delta, 3)
-        result["balance_sheet_change_pct"] = round(balance_sheet_delta_pct, 3)
-        result["policy_direction"] = _direction_from_policy_delta(policy_delta)
-        result["balance_sheet_direction"] = _direction_from_balance_sheet_delta(
-            balance_sheet_delta_pct
-        )
-
-    if reasons:
-        result["quality"] = "UNAVAILABLE"
-    elif age_days > CONSENSUS_MAX_AGE_DAYS:
-        result["quality"] = "STALE"
-        reasons.append(
-            f"Consensus survey is stale ({age_days} days old; maximum {CONSENSUS_MAX_AGE_DAYS})"
-        )
     else:
-        result["quality"] = "OK"
-    result["reasons"] = reasons
+        value = policy["value"]
+        delta = value - current_rate
+        result.update(
+            policy_quality="OK", policy_basis=policy["basis"], expected_policy_rate=value,
+            policy_change_pp=round(delta, 3), policy_direction=_direction_from_policy_delta(delta),
+        )
+        if policy["basis"] == "TARGET_MIDPOINT":
+            result["expected_target_midpoint"] = value
+            reasons.append("The survey target midpoint versus current DFF is a proxy comparison")
+        else:
+            result["expected_dff"] = value
+
+    if not assets:
+        reasons.append("No eligible Fed assets median")
+    elif stale:
+        result["balance_sheet_quality"] = "STALE"
+    elif current_assets is None or current_assets <= 0:
+        reasons.append("Current Fed assets are unavailable or non-positive")
+    else:
+        value = assets["value"]
+        delta_pct = 100.0 * (value - current_assets) / current_assets
+        result.update(
+            balance_sheet_quality="OK", expected_fed_assets=value,
+            balance_sheet_change_pct=round(delta_pct, 3),
+            balance_sheet_direction=_direction_from_balance_sheet_delta(delta_pct),
+        )
+
+    if stale:
+        result["quality"] = "STALE"
+    else:
+        statuses = (result["policy_quality"], result["balance_sheet_quality"])
+        result["quality"] = ("UNAVAILABLE", "PARTIAL", "OK")[statuses.count("OK")]
     return result
 
 
@@ -345,11 +400,9 @@ def parse_sme_frame(
 ) -> list[dict[str, Any]]:
     """Normalize an SME fixture or workbook sheet at the storage boundary.
 
-    The New York Fed has published several machine-readable layouts over time.
-    This parser accepts the stable semantic fields used by fixtures and also
-    combines one metric-per-row files into one candidate per survey horizon.
-    Unsupported rows are isolated as parse failures rather than poisoning a
-    valid candidate selected by :func:`interpret_consensus`.
+    Keep the nearest target per metric and vintage. If every horizon for a
+    metric falls outside the supported window, retain its nearest raw row
+    for audit but leave the corresponding projection unavailable.
     """
     if not isinstance(frame, pd.DataFrame) or frame.empty:
         raise ValueError("SME data contains no rows")
@@ -397,7 +450,7 @@ def parse_sme_frame(
     if survey_col is None or horizon_col is None:
         raise ValueError("SME data is missing survey reference date or horizon")
 
-    grouped: dict[tuple[Any, Any, Any, Any], dict[str, Any]] = {}
+    grouped: dict[tuple[pd.Timestamp, pd.Timestamp], dict[str, dict[str, Any]]] = {}
     for _, row in frame.iterrows():
         survey_date = _timestamp(row.get(survey_col))
         publication_date = _timestamp(row.get(publication_col)) if publication_col else None
@@ -406,7 +459,7 @@ def parse_sme_frame(
                 publication_date = observed_availability
             if survey_date is not None and publication_date is not None and publication_date <= survey_date:
                 continue
-        elif publication_date is None:
+        elif publication_date is None and not publication_col:
             publication_date = survey_date
         target_date = _timestamp(row.get(target_col)) if target_col else None
         if survey_date is None or publication_date is None:
@@ -415,7 +468,9 @@ def parse_sme_frame(
         if horizon is None:
             continue
         if target_date is None:
-            target_date = survey_date + pd.DateOffset(months=int(horizon))
+            if workbook_layout or target_col or not _eligible(horizon):
+                continue
+            target_date = survey_date + pd.DateOffset(months=horizon)
         metric = str(row.get(metric_col) or "").strip().upper()
         metric = metric.replace(" ", "_").replace("-", "_")
         subject = str(row.get(subject_col) or "").strip().lower() if subject_col else ""
@@ -424,102 +479,69 @@ def parse_sme_frame(
         if panel and panel != "combined":
             continue
         median_value = _finite_float(row.get(median_col)) if median_col else None
-        expected_dff = _finite_float(row.get(dff_col)) if dff_col else None
+        expected_rate = _finite_float(row.get(dff_col)) if dff_col else None
         expected_assets = _finite_float(row.get(assets_col)) if assets_col else None
-        if expected_dff is None and "FED_FUNDS" in metric and median_value is not None:
-            expected_dff = median_value
-        if expected_assets is None and ("BALANCE" in metric or "ASSETS" in metric) and median_value is not None:
-            expected_assets = median_value
         if aggregation and aggregation not in {"pctl50", "median"}:
             continue
-        if expected_dff is None and subject in {"fed_funds_target_range", "fed_funds"} and median_value is not None:
-            # The official workbook stores percentage rates as decimal Excel
-            # fractions (e.g. 0.0363 for 3.63 percent).
-            expected_dff = median_value * 100.0 if abs(median_value) <= 1.0 else median_value
-            metric = "FED_FUNDS_RATE"
-        if expected_assets is None and subject in {"fed_assets_total_assets", "fed_assets"} and median_value is not None:
+        basis = "TARGET_MIDPOINT" if subject == "fed_funds_target_range" else "DFF"
+        if expected_rate is None and subject in {"fed_funds_target_range", "fed_funds"} and median_value is not None:
+            # The official workbook stores percentage rates as Excel fractions.
+            expected_rate = median_value * 100 if abs(median_value) <= 1 else median_value
+        elif expected_rate is None and metric in {POLICY, "DFF"}:
+            expected_rate = median_value
+        if expected_assets is None and (subject in {"fed_assets_total_assets", "fed_assets"}
+                                        or metric == ASSETS):
             expected_assets = median_value
-            metric = "FED_BALANCE_SHEET_ASSETS"
-        if expected_dff is None and expected_assets is None:
-            continue
-        key = (survey_date, publication_date, int(horizon))
-        candidate = grouped.setdefault(
-            key,
-            {
-                "survey_date": survey_date,
-                "survey_reference_date": survey_date,
-                "publication_date": publication_date,
-                "target_date": target_date,
-                "horizon_months": int(horizon),
-                "expected_dff": None,
-                "expected_fed_assets": None,
-                "metric": "FED_FUNDS_RATE_AND_FED_BALANCE_SHEET_ASSETS",
-                "unit": "percent_and_billions_usd",
-                "source_url": source_url,
-                "parsing_status": "OK",
-                "provider": provider,
-                "metrics": [],
-            },
-        )
-        if expected_dff is not None:
-            candidate["expected_dff"] = expected_dff
-        if expected_assets is not None:
-            candidate["expected_fed_assets"] = expected_assets
-        candidate["metrics"].append(
-            {
-                "metric": metric or ("FED_FUNDS_RATE" if expected_dff is not None else "FED_BALANCE_SHEET_ASSETS"),
-                "value": median_value if median_value is not None else (expected_dff or expected_assets),
-                "unit": row.get(unit_col) if unit_col else None,
-                "target_date": target_date,
-                **(
-                    {"period": row.get(period_col)}
-                    if period_col and re.fullmatch(r"\d{4} Q[1-4]", str(row.get(period_col)))
-                    else {}
-                ),
-                "horizon_months": int(horizon),
-                "source_url": source_url,
-                "parsing_status": "OK",
+
+        for key, value in ((POLICY, expected_rate), (ASSETS, expected_assets)):
+            if value is None or (key == ASSETS and value <= 0):
+                continue
+            unit = "percent" if key == POLICY else "billions_usd"
+            if unit_col and pd.notna(row.get(unit_col)) and row[unit_col] not in {unit, "percent_and_billions_usd"}:
+                continue
+            item = {
+                "metric": key, "value": value, "unit": unit,
+                "target_date": target_date, "horizon_months": horizon,
+                "source_url": source_url, "parsing_status": "OK",
             }
-        )
+            if key == POLICY:
+                item["basis"] = basis
+            if period_col and re.fullmatch(r"\d{4} Q[1-4]", str(row.get(period_col))):
+                item["period"] = row[period_col]
+            selected = grouped.setdefault((survey_date, publication_date), {})
+            if key not in selected or _horizon_rank(item) < _horizon_rank(selected[key]):
+                selected[key] = item
+
     if not grouped:
         raise ValueError("SME data contains no supported policy or balance-sheet metrics")
-    # The official workbook uses separate target dates for the policy path
-    # (the December FOMC meeting) and total-assets path (the quarter-end
-    # forecast).  Select the nearest six-month horizon independently for each
-    # metric, then carry both into one consensus candidate.
-    by_vintage: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
-    for candidate in grouped.values():
-        key = (candidate["survey_date"], candidate["publication_date"])
-        by_vintage.setdefault(key, []).append(candidate)
-    combined: list[dict[str, Any]] = []
-    for candidates in by_vintage.values():
-        policy_candidates = [candidate for candidate in candidates if candidate["expected_dff"] is not None]
-        asset_candidates = [candidate for candidate in candidates if candidate["expected_fed_assets"] is not None]
-        selected_policy = min(
-            policy_candidates,
-            key=lambda candidate: (abs(candidate["horizon_months"] - CONSENSUS_TARGET_HORIZON_MONTHS), candidate["horizon_months"]),
-        ) if policy_candidates else None
-        selected_assets = min(
-            asset_candidates,
-            key=lambda candidate: (abs(candidate["horizon_months"] - CONSENSUS_TARGET_HORIZON_MONTHS), candidate["horizon_months"]),
-        ) if asset_candidates else None
-        selected = selected_policy or selected_assets
-        if selected is None:
-            continue
-        record = dict(selected)
-        record["expected_dff"] = selected_policy["expected_dff"] if selected_policy else None
-        record["expected_fed_assets"] = selected_assets["expected_fed_assets"] if selected_assets else None
-        selected_metric_candidates = [selected_policy]
-        if selected_assets is not None and selected_assets is not selected_policy:
-            selected_metric_candidates.append(selected_assets)
-        record["metrics"] = [
-            metric
-            for candidate in selected_metric_candidates
-            if candidate is not None
-            for metric in candidate.get("metrics", [])
-        ]
-        combined.append(record)
-    return combined
+
+    records = []
+    for (survey_date, publication_date), nearest in grouped.items():
+        # Any in-window horizon is necessarily closer to six than an
+        # out-of-window one. Gate each winner before exposing its value.
+        selected = {key: item for key, item in nearest.items() if _eligible(item["horizon_months"])}
+        policy, assets = selected.get(POLICY), selected.get(ASSETS)
+        primary = policy or assets or next(iter(nearest.values()))
+        basis = policy["basis"] if policy else None
+        records.append({
+            "survey_date": survey_date,
+            "survey_reference_date": survey_date,
+            "publication_date": publication_date,
+            "target_date": primary["target_date"],
+            "horizon_months": primary["horizon_months"],
+            "expected_dff": policy["value"] if basis == "DFF" else None,
+            "expected_target_midpoint": policy["value"] if basis == "TARGET_MIDPOINT" else None,
+            "policy_basis": basis,
+            "expected_policy_rate": policy["value"] if policy else None,
+            "expected_fed_assets": assets["value"] if assets else None,
+            "metric": f"{POLICY}_AND_{ASSETS}" if policy and assets else primary["metric"],
+            "unit": "percent_and_billions_usd" if policy and assets else primary["unit"],
+            "source_url": source_url,
+            "parsing_status": "OK",
+            "provider": provider,
+            "metrics": list(nearest.values()),
+        })
+    return records
 
 
 class NewYorkFedSMEProvider:

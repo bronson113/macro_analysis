@@ -9,22 +9,30 @@ from pathlib import Path
 import pandas as pd
 
 from config import OBSERVATIONS_DB, SOURCE_HEALTH_CSV
+from macro_regime import (
+    CORE_PCE_MAX_AGE_DAYS, DFF_MAX_AGE_DAYS, EFFR_MAX_AGE_DAYS,
+    FED_ASSETS_MAX_AGE_DAYS, IORB_MAX_AGE_DAYS, NOMINAL_GDP_MAX_AGE_DAYS,
+    RRP_MAX_AGE_DAYS, RSTAR_MAX_AGE_DAYS, SOFR_MAX_AGE_DAYS, TGA_MAX_AGE_DAYS,
+    observation_availability,
+)
 from observation_sqlite import read_observations
 
 
 CORE_SERIES_MAX_AGE_DAYS = {
-    "fed_total_assets": 14,
-    "tga_balance": 14,
-    "reverse_repo": 7,
-    "nominal_gdp": 240,
-    "dff": 7,
-    "core_pce": 100,
-    "rstar": 270,
-    "effr": 7,
-    "iorb": 7,
-    "sofr": 7,
+    "fed_total_assets": FED_ASSETS_MAX_AGE_DAYS,
+    "tga_balance": TGA_MAX_AGE_DAYS,
+    "reverse_repo": RRP_MAX_AGE_DAYS,
+    "nominal_gdp": NOMINAL_GDP_MAX_AGE_DAYS,
+    "dff": DFF_MAX_AGE_DAYS,
+    "core_pce": CORE_PCE_MAX_AGE_DAYS,
+    "rstar": RSTAR_MAX_AGE_DAYS,
 }
-MAX_FUTURE_DAYS = 4
+CORROBORATION_MAX_AGE_DAYS = {
+    "effr": EFFR_MAX_AGE_DAYS,
+    "iorb": IORB_MAX_AGE_DAYS,
+    "sofr": SOFR_MAX_AGE_DAYS,
+}
+SERIES_LIMITS = {**CORE_SERIES_MAX_AGE_DAYS, **CORROBORATION_MAX_AGE_DAYS}
 LIQUIDITY_SERIES = ("fed_total_assets", "tga_balance", "reverse_repo")
 LOOKBACK_DAYS = 30
 EXPECTED_UNITS = {
@@ -45,37 +53,52 @@ def validate_observations(
     path: Path,
     today: date | None = None,
     source_health_path: Path | None = None,
+    *,
+    warnings: list[str] | None = None,
 ) -> list[str]:
-    """Return validation errors for the policy and reserve-liquidity gate inputs."""
+    """Return blocking failures. Corroboration and exclusions are warnings."""
     today = today or date.today()
+    if warnings is None:
+        warnings = []
     if not path.exists():
         return [f"Missing observations file: {path}"]
 
-    frame = read_observations(path)
+    frame = read_observations(path, keys=SERIES_LIMITS)
     required_columns = {"indicator_key", "date", "value"}
     missing_columns = required_columns - set(frame.columns)
     if missing_columns:
         return [f"Observations file missing columns: {', '.join(sorted(missing_columns))}"]
 
-    frame["date"] = pd.to_datetime(frame["date"], errors="coerce").dt.date
+    frame = frame.loc[frame["indicator_key"].isin(SERIES_LIMITS)].copy()
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce", utc=True).dt.tz_convert(None)
     frame["value"] = pd.to_numeric(frame["value"], errors="coerce")
-    frame = frame.dropna(subset=["indicator_key", "date", "value"])
+    frame = frame.dropna(subset=["date"])
+    frame["available"] = observation_availability(frame)
 
     errors: list[str] = []
     series_frames: dict[str, pd.DataFrame] = {}
-    for key, max_age_days in CORE_SERIES_MAX_AGE_DAYS.items():
-        series = frame[frame["indicator_key"] == key].sort_values("date")
+    cutoff_date = pd.Timestamp(today)
+    for key, max_age_days in SERIES_LIMITS.items():
+        issues = warnings if key in CORROBORATION_MAX_AGE_DAYS else errors
+        series = frame.loc[frame["indicator_key"] == key]
+        if series["available"].notna().any():
+            series = series.dropna(subset=["available"])
+        future = (series["date"] > cutoff_date) | (series["available"] > cutoff_date)
+        if future.any():
+            warnings.append(f"{key}: excluded {int(future.sum())} future observation or vintage rows")
+        series = series.loc[~future].sort_values(["date", "available"], kind="stable")
+        series = series.drop_duplicates("date", keep="last")
         series_frames[key] = series
         if series.empty:
-            errors.append(f"{key}: no observations")
+            issues.append(f"{key}: no observations available by {today}")
             continue
 
-        latest = series.iloc[-1]["date"]
+        if series["value"].isna().any() or series["value"].isin([float("inf"), float("-inf")]).any():
+            issues.append(f"{key}: a non-finite value is present")
+        latest = series.iloc[-1]["date"].date()
         age_days = (today - latest).days
-        if age_days < -MAX_FUTURE_DAYS:
-            errors.append(f"{key}: latest observation {latest} is in the future")
-        elif age_days > max_age_days:
-            errors.append(
+        if age_days > max_age_days:
+            issues.append(
                 f"{key}: latest observation {latest} is stale "
                 f"({age_days} days old; maximum {max_age_days})"
             )
@@ -99,7 +122,7 @@ def validate_observations(
             }
             expected = EXPECTED_UNITS.get(key, set())
             if expected and units and not units.issubset(expected):
-                errors.append(
+                issues.append(
                     f"{key}: unexpected source unit(s) {', '.join(sorted(units))}; "
                     f"expected {', '.join(sorted(expected))}"
                 )
@@ -120,15 +143,16 @@ def validate_observations(
                 if "fetch_time" in health.columns:
                     health = health.sort_values("fetch_time", kind="stable")
                 latest_health = health.drop_duplicates("fetch_key", keep="last")
-                for key in CORE_SERIES_MAX_AGE_DAYS:
+                for key in SERIES_LIMITS:
+                    issues = warnings if key in CORROBORATION_MAX_AGE_DAYS else errors
                     row = latest_health[latest_health["fetch_key"] == key]
                     if row.empty:
-                        errors.append(f"{key}: source health record is missing")
+                        issues.append(f"{key}: source health record is missing")
                         continue
                     status = str(row.iloc[-1].get("status", "")).upper()
                     stale = str(row.iloc[-1].get("is_stale", "")).lower() in {"true", "1", "yes"}
                     if status != "CURRENT" or stale:
-                        errors.append(
+                        issues.append(
                             f"{key}: source health is not current (status={status or 'UNKNOWN'})"
                         )
 
@@ -157,10 +181,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    warnings: list[str] = []
     errors = validate_observations(
         args.observations,
         source_health_path=SOURCE_HEALTH_CSV,
+        warnings=warnings,
     )
+    for warning in warnings:
+        print(f"Warning: {warning}")
     if errors:
         print("Fresh macro data validation failed:")
         for error in errors:

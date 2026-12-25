@@ -54,15 +54,18 @@ def prefetch_all(cache_dir=CACHE_DIR, max_workers=None):
         if key in ACTIVE_FRED_SERIES_KEYS
     }
 
+    # Several logical indicators use the same FRED ID (DFF). Write its
+    # shared cache file once so concurrent downloads cannot race.
+    downloads = {info["id"]: (key, info) for key, info in fred_series.items()}
     worker_count = max_workers
     if worker_count is None:
         worker_count = int(os.getenv("MACRO_FRED_PREFETCH_WORKERS", "6"))
-    worker_count = max(1, min(len(fred_series), worker_count))
+    worker_count = max(1, min(len(downloads), worker_count))
 
     successes = 0
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
         future_to_key = {}
-        for key, series_info in fred_series.items():
+        for key, series_info in downloads.values():
             cookie_file = f"/tmp/fred_prefetch_cookies_{series_info['id']}.txt"
             future = executor.submit(_download_one, key, series_info, fred_cache, cookie_file)
             future_to_key[future] = key
@@ -74,7 +77,7 @@ def prefetch_all(cache_dir=CACHE_DIR, max_workers=None):
             except Exception as e:
                 logging.warning(f"FRED prefetch failed for {future_to_key[future]}: {e}")
 
-    logging.info(f"FRED prefetch complete: {successes}/{len(fred_series)} series cached")
+    logging.info(f"FRED prefetch complete: {successes}/{len(downloads)} series cached")
     return successes
 
 if __name__ == "__main__":

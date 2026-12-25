@@ -91,6 +91,7 @@ FRED_SERIES = {
     # 4. Labor Market
     "nonfarm_payrolls": {"id": "PAYEMS", "name": "Total Nonfarm Payroll Employment (Thousands)", "frequency": "monthly"},
     "unemployment_rate": {"id": "UNRATE", "name": "Unemployment Rate (%)", "frequency": "monthly"},
+    "sahm_realtime": {"id": "SAHMREALTIME", "name": "Real-time Sahm Rule", "frequency": "monthly", "unit": "percentage points", "source_url": "https://fred.stlouisfed.org/series/SAHMREALTIME"},
     "initial_claims": {"id": "ICSA", "name": "Initial Jobless Claims", "frequency": "weekly"},
     "continued_claims": {"id": "CCSA", "name": "Continued Jobless Claims", "frequency": "weekly"},
     "wage_growth": {"id": "CES0500000003", "name": "Average Hourly Earnings of All Employees ($/hr)", "frequency": "monthly"},
@@ -151,6 +152,7 @@ ACTIVE_FRED_SERIES_KEYS = {
     "chicago_fed_nfci",
     "nonfarm_payrolls",
     "unemployment_rate",
+    "sahm_realtime",
     "initial_claims",
     "cpi",
     "breakeven_5y",

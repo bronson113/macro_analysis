@@ -75,7 +75,8 @@ def test_no_signal_report_skips_repeated_sector_table_and_counts_only_usable_inp
 
     content = _write_report(tmp_path, assessments)
 
-    assert "## 5. Sector Evidence Ranking" in content
+    assert "## 5. Sector Evidence Ranking" not in content
+    assert "## 5. Sector Evidence Coverage" in content
     assert "No meaningful sector differentiation from current evidence." in content
     assert "Usable assessments: `2`" in content
     assert "Score spread: `5.0` points" in content
@@ -368,3 +369,12 @@ def test_reporter_is_parseable_by_pre_pep701_python():
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_all_neutral_with_observed_factors_shows_only_coverage(tmp_path):
+    content = _write_report(tmp_path, [], [
+        {"ticker": "EXAMPLE", "posture": "NEUTRAL", "evidence": ["One observation."]}
+    ])
+    assert "No meaningful sector differentiation from current evidence." in content
+    assert "## 6. Constituent Evidence Coverage" in content
+    assert "EXAMPLE" not in content

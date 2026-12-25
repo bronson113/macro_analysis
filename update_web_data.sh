@@ -19,9 +19,7 @@ fi
 # Extract historical data
 $PYTHON extract_dashboard_data.py
 
-# Generate weekly macro digests
-$PYTHON weekly_digest.py --backfill
-
+# The daily job already generated this week’s digest. Backfill is explicit.
 
 # Copy the unified payload and outcome evaluation to the web app's public directory
 cp output/dashboard_data.json web/public/data.json

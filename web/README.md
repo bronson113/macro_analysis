@@ -1,16 +1,25 @@
-# React + Vite
+# MacroSignal
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Run the dashboard against the committed public snapshots with Node 24.
 
-Currently, two official plugins are available:
+```sh
+npm ci
+npm run dev
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+For a production check, run these commands in this directory.
 
-## React Compiler
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install --only-shell chromium
+npm run test:e2e
+npm run preview
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The production build verifies the report archive and snapshot dates before writing `dist/editorial-input.json`. To run the browser checks on an existing deployment, set `TEST_SITE` to its root URL. The tests use the browser's own request routing to simulate failures.
 
-## Expanding the Oxlint configuration
+The app uses hash links so deep links work on GitHub Pages. The server only needs to serve static files at the domain root. No API keys, remote fonts or external chart service are required.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+See the [evidence workflow](../docs/evidence-workflow.md) for the collection and AI handoff.

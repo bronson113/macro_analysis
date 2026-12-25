@@ -84,8 +84,10 @@ def _ordered_regime_sections(regime):
 
 def export_dashboard_payload():
     """Publish a null-safe web payload with evidence, source health, and outcomes."""
-    raw_payload = _read_json(OUTPUT_DIR / "latest_raw_payload.json", {})
-    payload = dict(raw_payload) if isinstance(raw_payload, dict) else {}
+    with (OUTPUT_DIR / "latest_raw_payload.json").open(encoding="utf-8") as handle:
+        payload = json.load(handle)
+    if not isinstance(payload, dict) or not payload:
+        raise ValueError("Missing daily payload")
     payload["evidence_assessments"] = payload.get("evidence_assessments") or []
     payload["macro_regime_sections"] = _ordered_regime_sections(
         payload.get("macro_regime")
@@ -102,14 +104,12 @@ def export_dashboard_payload():
 def extract_history():
     """Extract historical daily snapshots for dashboard timeline charts."""
     if not os.path.exists(SNAPSHOTS_CSV):
-        logging.warning("No snapshots CSV found.")
-        return
+        raise FileNotFoundError("No snapshots CSV found.")
 
     try:
         df = pd.read_csv(SNAPSHOTS_CSV)
         if df.empty:
-            logging.info("Snapshots CSV is empty.")
-            return
+            raise ValueError("Snapshots CSV is empty.")
 
         # Fetch up to the last ten years of data, ordered chronologically.
         df_sorted = df.sort_values(by='date', ascending=False).head(DASHBOARD_HISTORY_DAYS)
@@ -136,6 +136,7 @@ def extract_history():
         
     except Exception as e:
         logging.error(f"Failed to extract history: {e}")
+        raise
 
 if __name__ == "__main__":
     extract_history()

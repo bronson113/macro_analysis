@@ -31,6 +31,8 @@ def run_daily_job():
         fetcher = MacroFetcher()
         fetch_results = fetcher.fetch_all()
         print(f"--> Data Fetch Complete: {fetch_results['status']} ({fetch_results['total_records']} records updated)")
+        if fetch_results["status"] not in {"SUCCESS", "PARTIAL"} or not fetch_results["total_records"]:
+            raise RuntimeError("No fresh observations collected. Retaining the previous report.")
 
         # 2. Analysis & Synthesis
         analyzer = MacroAnalyzer(fetcher.storage)
@@ -42,11 +44,8 @@ def run_daily_job():
         report_path = reporter.generate_markdown_report(analysis)
 
         # 4. Weekly Macro Digest
-        try:
-            from weekly_digest import run_weekly_digest
-            run_weekly_digest()
-        except Exception as e:
-            logging.warning("Failed to generate weekly digest during daily job: %s", e)
+        from weekly_digest import run_weekly_digest
+        run_weekly_digest()
 
         logging.info(f"Daily macro job completed successfully. Report: {report_path}")
         print(f"--> Daily Job Successfully Completed! Report: {report_path}")

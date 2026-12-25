@@ -6,10 +6,11 @@ import math
 import statistics
 import pandas as pd
 import yfinance as yf
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 from storage import MacroStorage
+from news_analyzer import MacroNewsAnalyzer
 from config import OUTPUT_DIR, configure_yfinance_cache
 from peer_cohorts import PEER_COHORTS
 from stock_relative_valuation import relative_multiple_key, safe_ratio
@@ -352,19 +353,24 @@ class RawDataEngine:
         Builds the complete raw data JSON payload containing quantitative macro series,
         news events, sector evidence assessments, and granular stock-level constituents.
         """
-        today_str = datetime.now().strftime("%Y-%m-%d")
+        today = datetime.now().date()
+        as_of = pd.Timestamp((macro_regime or {}).get("as_of") or today).date()
+        today_str = as_of.isoformat()
 
         # 1. Macro Indicators
         indicators = {}
-        for key in ["fed_total_assets", "tga_balance", "reverse_repo", "treasury_10y", "treasury_2y", "spread_10y_2y", "high_yield_oas", "invest_grade_oas", "chicago_fed_nfci", "vix", "dxy", "sp500", "crude_oil", "gold", "copper", "unemployment_rate", "cpi", "breakeven_5y", "cnn_fear_greed_index", "shiller_pe"]:
-            obs = self.storage.get_latest_observation(key)
+        for key in ["fed_total_assets", "tga_balance", "reverse_repo", "treasury_10y", "treasury_2y", "spread_10y_2y", "high_yield_oas", "invest_grade_oas", "chicago_fed_nfci", "vix", "dxy", "sp500", "crude_oil", "gold", "copper", "unemployment_rate", "sahm_realtime", "initial_claims", "cpi", "breakeven_5y", "cnn_fear_greed_index", "shiller_pe"]:
+            obs = self.storage.get_latest_observation(key, as_of=today_str)
             indicators[key] = obs if obs else None
 
-        # 2. News Events
-        news_events = self.storage.get_recent_news(limit=25)
+        # 2. Keep the news window within the regime day on historical runs.
+        news_events = MacroNewsAnalyzer(self.storage).get_major_event_summary(
+            limit=25, as_of_day=(macro_regime or {}).get("as_of")
+        )
 
         # 3. Individual Stock Level Granular Metrics
-        stock_constituents = self.fetch_individual_stock_metrics()
+        # Current quotes cannot stand in for archived analyst estimates.
+        stock_constituents = self.fetch_individual_stock_metrics() if as_of == today else []
         price_histories = getattr(self, "_last_price_histories", None)
         self.save_relative_multiple_observations(
             stock_constituents, today_str, price_histories=price_histories
@@ -372,7 +378,7 @@ class RawDataEngine:
 
         payload = {
             "metadata": {
-                "generated_at": datetime.now().isoformat(),
+                "generated_at": datetime.now(timezone.utc).isoformat(),
                 "date": today_str,
                 "engine_version": "3.0-EvidenceRawPayload"
             },

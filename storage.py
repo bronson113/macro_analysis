@@ -28,6 +28,7 @@ from config import (
     YAHOO_TICKERS,
 )
 from outcome_evaluation import SignalRecord
+from macro_regime import observation_availability
 from observation_sqlite import ObservationSQLiteStore
 from source_health import SOURCE_HEALTH_COLUMNS, SourceHealth
 
@@ -57,6 +58,9 @@ CONSENSUS_COLUMNS = [
     "target_date",
     "horizon_months",
     "metric",
+    "policy_basis",
+    "expected_policy_rate",
+    "expected_target_midpoint",
     "expected_dff",
     "expected_fed_assets",
     "median_value",
@@ -91,7 +95,9 @@ SNAPSHOT_COLUMNS = [
     "policy_momentum_30d", "policy_momentum_30d_value", "policy_momentum_90d",
     "policy_momentum_90d_value", "liquidity_momentum_30d", "liquidity_momentum_30d_value",
     "liquidity_momentum_90d", "liquidity_momentum_90d_value", "consensus_policy_direction",
-    "consensus_balance_sheet_direction", "consensus_expected_dff",
+    "consensus_balance_sheet_direction", "consensus_policy_quality",
+    "consensus_balance_sheet_quality", "consensus_expected_policy_rate",
+    "consensus_policy_basis", "consensus_expected_dff",
     "consensus_expected_fed_assets", "consensus_survey_date", "consensus_target_date",
     "consensus_survey_reference_date", "consensus_publication_date",
     "consensus_horizon_months", "consensus_metric", "consensus_unit",
@@ -336,10 +342,8 @@ class MacroStorage:
         # Append brand new non-matching rows in batch
         if new_incoming_indices:
             new_rows = dedup_incoming.iloc[new_incoming_indices].copy()
-            for col in dedup_existing.columns:
-                if col not in new_rows.columns:
-                    new_rows[col] = pd.NA
-            dedup_existing = pd.concat([dedup_existing, new_rows[dedup_existing.columns]], ignore_index=True)
+            new_rows = new_rows.reindex(columns=dedup_existing.columns)
+            dedup_existing = pd.concat([dedup_existing, new_rows], ignore_index=True)
 
         return dedup_existing
 
@@ -542,11 +546,15 @@ class MacroStorage:
         self, existing: pd.DataFrame, incoming: pd.DataFrame
     ) -> pd.DataFrame:
         existing = self._normalize_schema(existing, "observations")
-        updated = self._upsert_rows(
-            existing,
-            incoming,
-            ["indicator_key", "date", *OBSERVATION_METADATA_COLUMNS[:3]],
-        )
+        keys = ["indicator_key", "date", *OBSERVATION_METADATA_COLUMNS[:3]]
+        # A newly published vintage usually has no overlap. Let pandas check
+        # the complete revision key before building a Python index of every row.
+        if not existing.empty and set(existing.columns) == set(incoming.columns):
+            combined = pd.concat([existing, incoming], ignore_index=True)
+            if not combined.duplicated(keys).any():
+                return combined
+        # Same-day reruns and operator-owned columns need a field-wise merge.
+        updated = self._upsert_rows(existing, incoming, keys)
         return self._normalize_schema(updated, "observations")
 
     def save_observation_batches(
@@ -681,6 +689,9 @@ class MacroStorage:
         new_rows = []
         for item in news_items:
             new_rows.append({
+                # On first use _safe_concat omits the empty ledger, so the
+                # incoming frame must carry the ID column for assignment.
+                "id": pd.NA,
                 "date": item.get("date", datetime.now().strftime("%Y-%m-%d")),
                 "title": item["title"],
                 "summary": item.get("summary", ""),
@@ -775,31 +786,31 @@ class MacroStorage:
             not isinstance(value, (list, tuple, set, dict)) and pd.isna(value)
         )
 
-    def get_latest_observation(self, indicator_key: str) -> Optional[Dict[str, Any]]:
+    def get_latest_observation(
+        self, indicator_key: str, *, as_of: Optional[Any] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Read the latest available value. Omit as_of for a raw provider audit."""
         filtered = self._read_observation_indicator(indicator_key)
         if filtered.empty:
             return None
         filtered = filtered.copy()
         filtered["_observation_date"] = pd.to_datetime(filtered["date"], errors="coerce")
-        availability = self._availability_dates(filtered)
-        filtered["_availability_date"] = availability
-        filtered = filtered.sort_values(
-            by=["_observation_date", "_availability_date"],
-            ascending=[False, False],
-            na_position="last",
-        )
+        if as_of is not None:
+            cutoff = pd.Timestamp(as_of).normalize()
+            filtered = filtered.loc[filtered["_observation_date"] <= cutoff].copy()
+            filtered["_availability_date"] = observation_availability(filtered)
+            if filtered["_availability_date"].notna().any():
+                filtered = filtered.loc[filtered["_availability_date"] <= cutoff]
+        if filtered.empty:
+            return None
+        # Only the newest economic date needs a revision sort.
+        filtered = filtered.loc[filtered["_observation_date"] == filtered["_observation_date"].max()].copy()
+        if filtered.empty:
+            return None
+        if as_of is None:
+            filtered["_availability_date"] = observation_availability(filtered)
+        filtered = filtered.sort_values(["_availability_date", "updated_at"], ascending=False, na_position="last")
         return filtered.iloc[0].drop(labels=["_observation_date", "_availability_date"]).to_dict()
-
-    @staticmethod
-    def _availability_dates(frame: pd.DataFrame) -> pd.Series:
-        """Return the conservative point-in-time availability date for rows."""
-        availability = pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns]")
-        for column in ("vintage_date", "publication_date", "release_date"):
-            if column not in frame.columns:
-                continue
-            parsed = pd.to_datetime(frame[column], errors="coerce")
-            availability = availability.fillna(parsed)
-        return availability
 
     def get_observation_revisions(
         self, indicator_key: str, date: Optional[Any] = None
@@ -843,14 +854,14 @@ class MacroStorage:
         filtered = filtered.copy()
         filtered["date"] = pd.to_datetime(filtered["date"], errors="coerce")
         filtered = filtered.dropna(subset=["date"])
-        filtered["_availability_date"] = self._availability_dates(filtered)
+        filtered["_availability_date"] = observation_availability(filtered)
         if as_of is not None:
             analysis_date = pd.Timestamp(as_of).normalize()
             has_known_vintage = filtered["_availability_date"].notna()
             if allow_legacy and not has_known_vintage.any():
                 visible = filtered["date"] <= analysis_date
             else:
-                visible = has_known_vintage & (filtered["_availability_date"] <= analysis_date)
+                visible = (filtered["date"] <= analysis_date) & (filtered["_availability_date"] <= analysis_date)
             filtered = filtered.loc[visible]
         if filtered.empty:
             columns = ["date", "value"]
@@ -916,7 +927,10 @@ class MacroStorage:
 
         def save(existing: pd.DataFrame) -> pd.DataFrame:
             key = ["survey_reference_date", "target_date", "horizon_months", "metric", "source_url"]
-            payload = ["expected_dff", "expected_fed_assets", "median_value", "unit", "metrics_json"]
+            payload = [
+                "policy_basis", "expected_policy_rate", "expected_target_midpoint",
+                "expected_dff", "expected_fed_assets", "median_value", "unit", "metrics_json",
+            ]
             # Identical daily downloads retain their earliest observed availability.
             # A changed payload gets its own date instead of rewriting history.
             pending = incoming.copy()

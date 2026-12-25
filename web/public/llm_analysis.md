@@ -38,3 +38,11 @@ Shiller P/E 38.21 is carried from November 23 after a connection refusal. The cu
 - Verify the next H.4.1 weekly asset/TGA and aligned RRP dates; separate daily RRP changes and revised GDP denominators from actual weekly liquidity flows.
 - Track post-holiday rate distributions and cross-market credit/breadth; 4.27% SOFR tail is a distinct statistic, not a second flag.
 - Look for the December SME release and supported 3–9 month asset horizon. Recheck earnings and cash conversion for constituent WATCH names without altering the deterministic assessments.
+
+<!-- snapshot: 2026-12-24T17:26:01.138235 -->
+
+## Highlights
+
+- **Policy stays neutral** The real policy gap is −0.37 percentage points, still inside the model’s neutral band.
+- **Liquidity remains scarce** The weekly reserve proxy sits near the 14th percentile, with one funding pressure flag.
+- **Credit stress eases** High-yield spreads narrowed to 355 bp from 389 bp on December 16 as volatility fell.

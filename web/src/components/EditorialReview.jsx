@@ -1,57 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { buildMarkdownUrl } from '../utils/markdownSource';
-import MarkdownContent from './MarkdownComponents';
+import {ArrowRight, Sparkles, Landmark, Waves, Activity} from 'lucide-react'
+import {dateLabel, fmt, words, matchesBriefing} from '../utils/market'
 
-const EditorialReview = () => {
-  const [review, setReview] = useState({ status: 'loading', content: '' });
+const symbols = [Landmark, Waves, Activity]
 
-  useEffect(() => {
-    let isActive = true;
+function snapshotHighlights(data) {
+  const {policy:p = {}, liquidity:l = {}, data_quality:q = {}} = data.macro_regime
+  const m = data.macro_quantitative
+  return [
+    {title: 'Policy is '+ words(p.state).toLowerCase(), body: 'The real policy gap is '+fmt(p.policy_gap,3,' pp',true)+'. The neutral band runs from −0.50 to +0.50 pp.'},
+    {title: 'Liquidity is '+words(l.state).toLowerCase(), body: 'Weekly reserve liquidity stands at '+fmt(l.normalized_liquidity_pct_gdp,2,'%')+' of GDP. Its historical percentile is '+fmt(l.current_percentile,1)+'.'},
+    {title: 'Credit and volatility', body: 'High-yield spreads are '+fmt(m.high_yield_oas?.value,2,'%')+' and the VIX is '+fmt(m.vix?.value)+'. Overall data quality is '+words(q.quality).toLowerCase()+'.'},
+  ]
+}
 
-    const loadReview = async () => {
-      try {
-        const response = await fetch(
-          buildMarkdownUrl(import.meta.env.BASE_URL, 'llm_analysis.md', Date.now()),
-        );
-        if (!isActive) return;
-
-        if (response.status === 404) {
-          setReview({ status: 'unavailable', content: '' });
-          return;
-        }
-        if (!response.ok) throw new Error('Unable to load the editorial review.');
-
-        setReview({ status: 'ready', content: await response.text() });
-      } catch {
-        if (isActive) setReview({ status: 'error', content: '' });
-      }
-    };
-
-    loadReview();
-    const interval = setInterval(loadReview, 60000);
-    return () => {
-      isActive = false;
-      clearInterval(interval);
-    };
-  }, []);
-
-  return (
-    <section className="section animate-fade-in editorial-review" aria-labelledby="editorial-review-heading">
-      <div className="dark-panel editorial-review-panel">
-        <p className="feature-eyebrow">Cowork editorial</p>
-        <h2 id="editorial-review-heading">Editorial interpretation of current evidence</h2>
-        <p className="feature-deck">A dated research note that separates the published evidence from its editorial interpretation.</p>
-        {review.status === 'loading' && <p className="text-secondary">Loading editorial review...</p>}
-        {review.status === 'unavailable' && <p className="text-secondary">No editorial review has been published for the current evidence update.</p>}
-        {review.status === 'error' && <p className="text-secondary">The editorial review could not be loaded.</p>}
-        {review.status === 'ready' && (
-          <div className="markdown-body">
-            <MarkdownContent content={review.content} />
-          </div>
-        )}
-      </div>
-    </section>
-  );
-};
-
-export default EditorialReview;
+export default function EditorialReview({data, note, pending, failed}) {
+  const current = matchesBriefing(note,data.metadata) && !failed
+  const items = current ? note.highlights : snapshotHighlights(data)
+  return <section className="panel briefing">
+    <svg className="wave" viewBox="0 0 225 90" aria-hidden="true">
+      {Array.from({length:19},(_,i)=><path key={i} d={'M0 '+(70+i)+' C64 '+(70-i*4)+' 100 '+(44+i*4)+' 145 '+(26+i*2)+' S205 '+(i*3-31)+' 250 '+(i*2+4)}/>)}
+    </svg>
+    <h2><Sparkles size={21} className="blue" fill="var(--tint)"/>Daily briefing</h2>
+    <div className="brief-meta">{current ? 'AI analysis' : 'Automated snapshot'} <span>·</span> {dateLabel(data.metadata.date)}</div>
+    <div className="brief-items">
+      {items.map(({title,body},i)=>{
+        const Icon = symbols[i]
+        return <div key={i} className="brief-item"><Icon size={18}/><div><h3>{title}</h3><p>{body}</p></div></div>
+      })}
+    </div>
+    <div className="brief-footer">
+      {current ? <a className="link" href="#reports/analysis">Read full analysis <ArrowRight/></a> :
+        <><span className="muted">{failed ? 'AI note unavailable' : pending ? 'Checking AI note…' : 'AI update pending'}</span>
+          {note && <a className="link" href="#reports/analysis">{dateLabel(note.date,{day:'numeric',month:'short'})} analysis <ArrowRight/></a>}</>}
+    </div>
+  </section>
+}

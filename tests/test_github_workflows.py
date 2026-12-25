@@ -22,17 +22,19 @@ class TestGitHubWorkflows(unittest.TestCase):
         workflow = DAILY_WORKFLOW.read_text(encoding="utf-8")
         dashboard = (ROOT / "web/src/App.jsx").read_text()
 
-        self.assertIn("paths-ignore:", workflow)
-        self.assertIn("web/public/llm_analysis.md", workflow)
-        self.assertIn("docs/chatgpt_coworker_morning_prompt.md", workflow)
+        self.assertNotIn("  push:", workflow)
+        self.assertIn("schedule:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("REQUIRE_TODAY: 'true'", workflow)
         self.assertIn("EditorialReview", dashboard)
 
-    def test_cowork_workflow_publishes_only_the_editorial_handoff(self):
+    def test_website_and_editorial_pushes_publish_without_recollecting_data(self):
         workflow = COWORK_WORKFLOW.read_text(encoding="utf-8")
 
-        self.assertIn("paths:", workflow)
-        self.assertIn("web/public/llm_analysis.md", workflow)
-        self.assertIn("docs/chatgpt_coworker_morning_prompt.md", workflow)
+        self.assertIn("  push:", workflow)
+        self.assertIn("ref: master", workflow)
+        self.assertIn("npm run test:e2e", workflow)
+        self.assertIn("web/public/llm_analysis.md", COWORK_PROMPT.read_text())
         self.assertNotIn("python prefetch_fred.py", workflow)
         self.assertNotIn("python main.py run", workflow)
         self.assertNotIn("validate_fresh_macro_data.py", workflow)

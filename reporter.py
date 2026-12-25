@@ -1,5 +1,6 @@
 """Render research-oriented macro reports and semantic notable-item state."""
 
+import csv
 import json
 import os
 import re
@@ -14,13 +15,16 @@ from typing import Dict, Any, Iterable, Optional, List
 from config import OUTPUT_DIR
 from storage import MacroStorage
 from analyzer import MacroAnalyzer
+from source_health import SourceHealth
 
 
 def fmt_num(val: Optional[float], fmt_spec: str = ":,.2f", suffix: str = "", prefix: str = "", default: str = "N/A") -> str:
     """Safely formats a numerical value with optional prefix/suffix or returns default if None."""
-    if val is None:
+    if val is None or isinstance(val, bool):
         return default
     try:
+        if not isfinite(val):
+            return default
         format_str = "{" + fmt_spec + "}"
         return prefix + format_str.format(val) + suffix
     except Exception:
@@ -324,7 +328,7 @@ class MacroReporter:
                 detail += f"; {md_cell(observed_at)}"
             formatted.append(detail + ")")
 
-        return "<br>".join(formatted) or "No differentiating observed factor"
+        return " · ".join(formatted) or "No differentiating observed factor"
 
     @classmethod
     def _primary_missing_reason(cls, assessment: Dict[str, Any]) -> str:
@@ -349,9 +353,6 @@ class MacroReporter:
     @classmethod
     def _sector_evidence_section(cls, assessments: Any) -> str:
         """Render a gated, selective sector evidence ranking section."""
-        if not isinstance(assessments, list) or not assessments:
-            return ""
-
         usable = cls._usable_sector_assessments(assessments)
         unique_by_group = {}
         for assessment in usable:
@@ -376,21 +377,23 @@ class MacroReporter:
         if not meaningfully_differentiated:
             reason, reason_count, assessment_count = cls._dominant_missing_reason(usable)
             missing_text = ""
+            coverage = [assessment["coverage_pct"] for assessment in usable]
+            coverage_text = (
+                f"{min(coverage):.1f}% to {max(coverage):.1f}%" if coverage else "Unavailable"
+            )
             if reason:
                 missing_text = (
                     f"\n- Dominant missing input: {md_cell(reason)} "
                     f"(`{reason_count}` of `{assessment_count}` sectors)"
                 )
             return (
-                "## 5. Sector Evidence Ranking\n\n"
-                "> **No meaningful sector differentiation from current evidence.** "
-                "All sector views remain research-neutral or the score dispersion is "
-                "too small to support a useful ranking.\n\n"
+                "## 5. Sector Evidence Coverage\n\n"
+                "No meaningful sector differentiation from current evidence.\n\n"
                 f"- Usable assessments: `{len(usable)}`\n"
+                f"- Factor coverage: `{coverage_text}`\n"
                 f"- Score spread: `{score_spread_text}`"
                 f"{' points' if score_spread is not None else ''}"
-                f"{missing_text}\n\n"
-                f"> {RESEARCH_DISCLOSURE}\n"
+                f"{missing_text}\n"
             )
 
         unique_assessments = usable
@@ -488,16 +491,13 @@ class MacroReporter:
 
         return (
             "## 5. Sector Evidence Ranking\n\n"
-            "The following ordering summarizes relative research evidence only; it "
-            "does not imply a forecast or allocation.\n\n"
             "| Relative evidence | Sector / Group | Instrument | Posture | Score | Coverage | "
             "Leading observed factors | Primary missing input |\n"
             "| :--- | :--- | :--- | :--- | ---: | ---: | :--- | :--- |\n"
             + "\n".join(rows)
             + overflow_text
             + "\n\nThis ordering is relative research evidence, not an allocation recommendation; "
-            "the score is not a forecast return.\n\n"
-            f"> {RESEARCH_DISCLOSURE}\n"
+            "the score is not a forecast return.\n"
         )
 
     @classmethod
@@ -512,16 +512,10 @@ class MacroReporter:
         if not constituent_assessments:
             return ""
 
-        def has_non_empty_factor_list(value: Any) -> bool:
-            return isinstance(value, (list, tuple)) and bool(value)
-
-        differentiated = any(
-            str(assessment.get("posture") or "").strip().upper() in {"WATCH", "AVOID"}
-            or has_non_empty_factor_list(assessment.get("evidence"))
-            or has_non_empty_factor_list(assessment.get("positive_factors"))
-            or has_non_empty_factor_list(assessment.get("negative_factors"))
-            for assessment in constituent_assessments
-        )
+        differentiated = [
+            item for item in constituent_assessments
+            if str(item.get("posture") or "").strip().upper() in {"WATCH", "AVOID"}
+        ]
 
         if not differentiated:
             reason, reason_count, assessment_count = cls._dominant_missing_reason(
@@ -531,14 +525,13 @@ class MacroReporter:
             return (
                 "## 6. Constituent Evidence Coverage\n\n"
                 f"Constituents evaluated: `{assessment_count}`\n\n"
-                "Current inputs do not support company-level differentiation yet. "
-                "In other words, no company-level differentiation is supported yet.\n\n"
+                "Based on the available evidence, no company-level differentiation is supported yet.\n\n"
                 f"- Dominant missing input: {reason_text} "
                 f"(`{reason_count}` of `{assessment_count}` constituents)\n"
             )
 
         constituent_rows = []
-        for assessment in constituent_assessments:
+        for assessment in differentiated:
             constituent_rows.append(
                 f"| `{md_cell(assessment.get('ticker', ''))}` | "
                 f"{md_cell(assessment.get('group', ''))} | "
@@ -551,7 +544,7 @@ class MacroReporter:
         return f"""
 ## 6. Constituent Evidence Assessments
 
-Constituent review compares each company with its focused peer cohort and requires sufficient historical relative evidence.
+Showing {len(differentiated)} of {len(constituent_assessments)} companies with a distinct research posture. A discount to a historical peer relationship alone cannot establish a current discount to peers. Review earnings, leverage and structural risks separately.
 
 | Ticker | Peer Cohort | Relative Valuation Status | Research Posture | Evidence | Missing Evidence |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -600,10 +593,13 @@ Constituent review compares each company with its focused peer cohort and requir
             liquidity = md_cell(macro_sit.get("bs_label", "N/A"))
             quality = md_cell(macro_sit.get("quality", "N/A"))
             description = md_cell(macro_sit.get("description", ""))
+            body = f"**Macro:** Active quadrant is `{name}` ({rates}; {liquidity}). {description}".strip()
+            if macro_sit.get("situation_id") == 0:
+                body = "**Macro:** Situation 0. The level test withheld a quadrant."
             items.append(NotableItem(
                 key="macro:regime",
                 fingerprint=f"macro:regime|{name}|{rates}|{liquidity}|{quality}",
-                body=f"**Macro:** Active quadrant is `{name}` ({rates}; {liquidity}). {description}".strip(),
+                body=body,
             ))
 
         material_assessments = [
@@ -678,7 +674,7 @@ Constituent review compares each company with its focused peer cohort and requir
                 description = item
             if description:
                 descriptions.append(md_cell(description))
-        return "<br>".join(descriptions) or "—"
+        return " ".join(descriptions) or "—"
 
     @staticmethod
     def _first_value(*values: Any) -> Any:
@@ -766,145 +762,300 @@ Constituent review compares each company with its focused peer cohort and requir
         })
         return regime
 
-    def _regime_sections_markdown(self, analysis: Dict[str, Any]) -> str:
+    def _source_health(self, analysis: Dict[str, Any]) -> Dict[str, SourceHealth]:
+        """Use only fetches known by the report day. Never quote provider errors verbatim."""
+        as_of = self._date_value(analysis.get("summary", {}).get("date"))
+        latest = {}
+
+        def collect(records):
+            for row in records:
+                if not isinstance(row, dict):
+                    continue
+                item = SourceHealth.from_mapping(row)
+                if not item.fetch_key or not item.fetch_time or item.fetch_time[:10] > as_of:
+                    continue
+                previous = latest.get(item.fetch_key)
+                if previous is None or previous.fetch_time <= item.fetch_time:
+                    latest[item.fetch_key] = item
+
+        if isinstance(analysis.get("source_health"), list):
+            collect(analysis["source_health"])
+        elif getattr(self.storage, "source_health_csv", None):
+            try:
+                with open(self.storage.source_health_csv, encoding="utf-8", newline="") as ledger:
+                    collect(csv.DictReader(ledger))
+            except (OSError, ValueError, OverflowError, csv.Error):
+                return {}
+        return latest
+
+    @staticmethod
+    def _source_failures(health: Dict[str, SourceHealth]) -> Dict[str, SourceHealth]:
+        return {
+            key: row for key, row in health.items()
+            if row.is_stale or row.status.upper() != "CURRENT"
+        }
+
+    def _momentum_markdown(self, regime: Dict[str, Any]) -> str:
+        momentum = regime["momentum"]
+        rows = [
+            "## Momentum\n",
+            "Changes use the last reading on or before each calendar cutoff. "
+            "They do not change the quadrant. One pp is one percentage point.\n",
+            "| Measure | Window | Direction | Change | Prior date | Prior value |",
+            "| :--- | ---: | :--- | ---: | :--- | ---: |",
+        ]
+        for axis, label, unit, prior_unit in (
+            ("policy", "Policy gap", " pp", " pp"),
+            ("liquidity", "Reserve liquidity / GDP", " pp of GDP", "% of GDP"),
+        ):
+            measurement = regime[axis]
+            overlay = momentum.get(axis)
+            if not isinstance(overlay, dict):
+                overlay = {}
+            for horizon in ("30d", "90d"):
+                def read(suffix):
+                    key = horizon + suffix
+                    return self._first_value(
+                        overlay.get(key), measurement.get(f"momentum_{key}"),
+                        momentum.get(f"{axis}_{key}"),
+                    )
+
+                change = fmt_num(read("_value"), ":+.3f", unit, default="UNAVAILABLE")
+                prior = fmt_num(read("_prior_value"), ":.3f", prior_unit, default="UNAVAILABLE")
+                direction = read("") if change != "UNAVAILABLE" else None
+                rows.append(
+                    f"| {label} | {horizon} | {md_cell(direction or 'UNAVAILABLE')} | "
+                    f"{change} | {self._date_value(read('_date'))} | {prior} |"
+                )
+        return "\n".join(rows)
+
+    def _consensus_markdown(self, consensus: Dict[str, Any]) -> str:
+        quality = consensus.get("quality") or "UNAVAILABLE"
+        survey_date = self._first_value(
+            consensus.get("survey_reference_date"), consensus.get("reference_date"),
+            consensus.get("selected_survey_date"), consensus.get("survey_date"),
+        )
+        metrics = {
+            item.get("metric"): item for item in self._list_value(consensus.get("metrics"))
+            if isinstance(item, dict)
+        }
+        policy_rate = self._first_value(
+            consensus.get("expected_policy_rate"), consensus.get("expected_dff")
+        )
+        midpoint = consensus.get("policy_basis") == "TARGET_MIDPOINT"
+
+        def projection(axis, label, name, value):
+            metric = metrics.get(name, {})
+            # Older payloads sometimes combined a short-dated assets estimate with
+            # a valid policy path. Never borrow one metric's horizon for another.
+            horizon = self._finite_float(metric.get("horizon_months"))
+            target = metric.get("period") or metric.get("target_date")
+            if not metrics:
+                horizon = self._finite_float(self._first_value(
+                    consensus.get("horizon_months"), consensus.get("selected_horizon_months")
+                ))
+                target = self._first_value(consensus.get("target_date"), consensus.get("selected_target_date"))
+            status = consensus.get(axis + "_quality", quality)
+            direction = self._first_value(consensus.get(axis + "_direction"), consensus.get(axis))
+            if status == "STALE":
+                return f"- **{label}** STALE"
+            if (status not in {"OK", "PARTIAL"} or not direction or not target
+                    or horizon is None or not 3 <= horizon <= 9 or value == "N/A"):
+                return f"- **{label}** UNAVAILABLE"
+            display_target = metric.get("period") or self._date_value(target)
+            return f"- **{label}** {md_cell(direction)} · {value} · {md_cell(display_target)} ({horizon:g} months)"
+
+        rows = [
+            "## Market Consensus\n",
+            "The New York Fed survey is a separate outlook. The balance-sheet projection "
+            "covers Fed assets alone and excludes the Treasury account and overnight reverse repos.\n",
+            projection("policy", "Policy consensus", "FED_FUNDS_RATE", fmt_num(policy_rate, ":.3f", "%")),
+            projection("balance_sheet", "Fed balance-sheet consensus", "FED_BALANCE_SHEET_ASSETS",
+                       fmt_num(consensus.get("expected_fed_assets"), ":,.2f", "B", "$")),
+        ]
+        reasons = self._list_value(consensus.get("reasons"))
+        if midpoint and not any("midpoint" in str(reason).lower() for reason in reasons):
+            rows.append("- The survey uses the target rate or range midpoint. Its comparison with current DFF is approximate.")
+        if survey_date is not None:
+            rows.append(
+                f"- Survey dated {self._date_value(survey_date)} · results available "
+                f"{self._date_value(consensus.get('publication_date'))} · {md_cell(quality)}"
+            )
+        if consensus.get("metric"):
+            rows.append(
+                f"- `{md_cell(consensus['metric'])}` · {md_cell(consensus.get('unit') or 'unit unavailable')} "
+                f"· parsing {md_cell(consensus.get('parsing_status') or 'UNAVAILABLE')}"
+            )
+        source = consensus.get("source_url")
+        if isinstance(source, str) and source.startswith("https://"):
+            rows.append(f"- [Survey source]({source})")
+        rows.extend(f"- {reason}" for reason in dict.fromkeys(md_cell(reason) for reason in reasons))
+        return "\n".join(rows)
+
+    def _quality_markdown(self, regime, health):
+        quality = regime["data_quality"]
+        policy = regime["policy"]
+        liquidity = regime["liquidity"]
+        overall = self._first_value(
+            quality.get("quality"), quality.get("overall"), regime["quadrant"].get("quality"), "UNAVAILABLE"
+        )
+        rows = [
+            "## Data Quality\n",
+            f"**{md_cell(overall)}** · Policy {md_cell(policy.get('quality') or 'UNAVAILABLE')} "
+            f"· Liquidity {md_cell(liquidity.get('quality') or 'UNAVAILABLE')}\n",
+        ]
+        reasons = []
+        for source, fields in (
+            (quality, ("reasons", "policy_reasons", "liquidity_reasons", "actionability_reasons", "missing_inputs", "conflicts")),
+            (regime, ("missing_inputs", "conflicts")),
+            (policy, ("reasons",)),
+            (liquidity, ("reasons",)),
+        ):
+            for key in fields:
+                reasons.extend(md_cell(item) for item in self._list_value(source.get(key)) if item)
+        for reason in dict.fromkeys(reasons):
+            if reason in {"EFFR_IORB", "SOFR_IORB"} and any(reason.replace("_", "-") in text for text in reasons):
+                continue
+            rows.append(f"- {reason}")
+        ages = quality.get("input_ages") or quality.get("ages")
+        if isinstance(ages, dict):
+            labels = {
+                "dff": "DFF", "core_pce": "core PCE", "rstar": "r-star",
+                "fed_assets": "Fed assets", "tga": "TGA", "rrp": "aligned ON RRP",
+                "nominal_gdp": "nominal GDP", "effr": "EFFR", "iorb": "IORB", "sofr": "SOFR",
+            }
+            readings = [
+                f"{md_cell(labels.get(key, key))} {md_cell(value)}d"
+                for key, value in ages.items() if value is not None
+            ]
+            if readings:
+                rows.append("- **Input ages** · " + ", ".join(readings))
+        dates = self._list_value(liquidity.get("corroboration_dates"))
+        if len(dates) == 5:
+            rows.append(
+                f"- **Five-day funding averages** ({self._date_value(dates[0])} to {self._date_value(dates[-1])}) "
+                f"· EFFR − IORB {fmt_num(liquidity.get('effr_iorb_spread_bp'), ':+.1f', ' bp')} "
+                f"· SOFR − IORB {fmt_num(liquidity.get('sofr_iorb_spread_bp'), ':+.1f', ' bp')}"
+            )
+        else:
+            rows.append("- **Five-day funding averages** UNAVAILABLE")
+        unverified = []
+        for label, measurement in (("Policy", policy), ("Liquidity", liquidity)):
+            if measurement.get("history_vintage_status") == "UNVERIFIED":
+                unverified.append(label.lower())
+            excluded = measurement.get("future_rows_excluded")
+            if isinstance(excluded, dict) and any(excluded.values()):
+                counts = ", ".join(f"{md_cell(k)} ({md_cell(n)})" for k, n in excluded.items() if n)
+                rows.append(f"- {label} excluded future observations for {counts}.")
+        if unverified:
+            rows.append(
+                "- Original release vintages are unverified for "
+                + " and ".join(unverified) + ". Historical comparisons may include revisions."
+            )
+        if not health:
+            rows.append("- Source fetch history is unavailable.")
+        for key, item in self._source_failures(health).items():
+            status = "STALE" if item.is_stale else item.status
+            rows.append(
+                f"- **{md_cell(key)}** {md_cell(status)} · {md_cell(item.source)} "
+                f"· last observation {self._date_value(item.observation_time)} "
+                f"· {md_cell(item.error_category or item.status)}"
+            )
+        return "\n".join(rows)
+
+    def _regime_sections_markdown(self, analysis: Dict[str, Any], health=None) -> str:
         """Render the five decision groups from structured regime measurements."""
         regime = self._structured_regime(analysis)
         policy = regime["policy"]
         liquidity = regime["liquidity"]
         quadrant = regime["quadrant"]
-        momentum = regime["momentum"]
-        consensus = regime["consensus"]
-        quality = regime["data_quality"]
+        policy_state = policy.get("state") or "UNAVAILABLE"
+        liquidity_state = liquidity.get("state") or "UNAVAILABLE"
+        situation_id = self._first_value(quadrant.get("situation_id"), "UNAVAILABLE")
+        name = re.sub(r"^SITUATION \d+:\s*", "", str(quadrant.get("name") or ""))
 
-        policy_state = self._first_value(policy.get("state"), "N/A")
-        liquidity_state = self._first_value(liquidity.get("state"), "N/A")
-        situation_id = self._first_value(quadrant.get("situation_id"), "N/A")
-        situation_name = self._first_value(quadrant.get("name"), "N/A")
+        def sample(measurement):
+            start = self._first_value(measurement.get("history_start"), measurement.get("history_sample_start"))
+            end = self._first_value(measurement.get("history_end"), measurement.get("history_sample_end"))
+            count = self._first_value(measurement.get("history_count"), measurement.get("history_sample_count"))
+            return f"{self._date_value(start)} to {self._date_value(end)} · {md_cell(count if count is not None else 'N/A')} readings"
 
-        policy_momentum = momentum.get("policy")
-        if not isinstance(policy_momentum, dict):
-            policy_momentum = {}
-        liquidity_momentum = momentum.get("liquidity")
-        if not isinstance(liquidity_momentum, dict):
-            liquidity_momentum = {}
+        def observed(measurement, key):
+            dates = measurement.get("dates") or {}
+            return self._date_value(self._first_value(measurement.get(f"{key}_date"), dates.get(key)))
 
-        # Explicit per-axis values keep 30- and 90-day overlays auditable even
-        # when a producer only includes the compact nested representation.
-        def momentum_row(label: str, measurement: Dict[str, Any], overlay: Dict[str, Any], horizon: str) -> str:
-            state = self._first_value(
-                overlay.get(horizon),
-                measurement.get(f"momentum_{horizon}d"),
-                momentum.get(f"{label.lower()}_{horizon}d"),
-            )
-            value = self._first_value(
-                overlay.get(f"{horizon}_value"),
-                measurement.get(f"momentum_{horizon}d_value"),
-                momentum.get(f"{label.lower()}_{horizon}d_value"),
-            )
-            date = self._first_value(
-                overlay.get(f"{horizon}_date"),
-                measurement.get(f"momentum_{horizon}d_date"),
-                momentum.get(f"{label.lower()}_{horizon}d_date"),
-            )
-            value_text = fmt_num(value, ":+.3f", default="N/A")
-            return f"- **{label} {horizon}:** `{md_cell(state or 'N/A')}`; change `{value_text}`; prior date `{self._date_value(date)}`."
+        def billions(key):
+            millions = self._finite_float(self._first_value(
+                liquidity.get(key + "_millions"), liquidity.get(key + "_value"), liquidity.get(key)
+            ))
+            return fmt_num(millions / 1000 if millions is not None else None, ":,.3f", "B", "$")
 
-        policy_dates = policy.get("dates") if isinstance(policy.get("dates"), dict) else {}
-        liquidity_dates = liquidity.get("dates") if isinstance(liquidity.get("dates"), dict) else {}
-        policy_history_start = self._first_value(policy.get("history_start"), policy.get("history_sample_start"))
-        policy_history_end = self._first_value(policy.get("history_end"), policy.get("history_sample_end"))
-        liquidity_history_start = self._first_value(liquidity.get("history_start"), liquidity.get("history_sample_start"))
-        liquidity_history_end = self._first_value(liquidity.get("history_end"), liquidity.get("history_sample_end"))
+        gap = self._first_value(policy.get("policy_gap"), policy.get("policy_gap_pct"))
+        real_rate = self._first_value(policy.get("real_policy_rate"), policy.get("real_policy_rate_pct"))
+        rstar = self._first_value(policy.get("rstar_value"), policy.get("rstar"), policy.get("neutral_real_rate"))
+        dff = self._first_value(policy.get("dff_value"), policy.get("dff"))
+        pce = self._first_value(policy.get("core_pce_yoy_pct"), policy.get("core_pce_yoy"))
+        pct_gdp = self._first_value(liquidity.get("normalized_liquidity_pct_gdp"), liquidity.get("normalized_liquidity"))
+        percentile = self._first_value(liquidity.get("current_percentile"), liquidity.get("liquidity_percentile"))
+        p40 = self._first_value(liquidity.get("historical_p40"), liquidity.get("threshold_40"))
+        p60 = self._first_value(liquidity.get("historical_p60"), liquidity.get("threshold_60"))
+        rrp = self._first_value(liquidity.get("rrp_billions"), liquidity.get("rrp_value"), liquidity.get("rrp"))
+        gdp = self._first_value(liquidity.get("nominal_gdp_billions"), liquidity.get("nominal_gdp_value"), liquidity.get("nominal_gdp"))
 
-        current_state_md = f"""
-## Current State
+        current = f"""## Current State
 
-Policy stance measures the nominal policy rate minus core PCE inflation minus the estimated neutral real rate (r-star). Neutral means this gap is within ±0.50 percentage points; it does not mean nominal interest rates are low. Unavailable means the required evidence cannot support a classification.
+**Situation {md_cell(situation_id)}** {md_cell(name)}
 
-- **Quadrant:** `Situation {md_cell(situation_id)}` — `{md_cell(situation_name)}`.
-- **Policy level:** `{md_cell(policy_state)}`. Real policy rate: `{fmt_num(policy.get('real_policy_rate'), ':+.3f', ' pp')}`; neutral real rate (r-star): `{fmt_num(self._first_value(policy.get('rstar_value'), policy.get('neutral_real_rate')), ':+.3f', ' pp')}`; policy gap: `{fmt_num(policy.get('policy_gap'), ':+.3f', ' pp')}`; classification threshold: `±0.50 pp`.
-  - Current inputs — Nominal policy rate (DFF): `{fmt_num(self._first_value(policy.get('dff_value'), policy.get('dff')), ':.3f', '%')}`; core PCE YoY: `{fmt_num(self._first_value(policy.get('core_pce_yoy_pct'), policy.get('core_pce_yoy')), ':.3f', '%')}`; r-star: `{fmt_num(self._first_value(policy.get('rstar_value'), policy.get('rstar')), ':+.3f', ' pp')}`.
-  - Observation dates — DFF: `{self._date_value(self._first_value(policy.get('dff_date'), policy_dates.get('dff')))}`; core PCE: `{self._date_value(self._first_value(policy.get('core_pce_date'), policy_dates.get('core_pce')))}`; r-star: `{self._date_value(self._first_value(policy.get('rstar_date'), policy_dates.get('rstar')))}`.
-  - Historical sample: `{self._date_value(policy_history_start)}` through `{self._date_value(policy_history_end)}`; count `{md_cell(self._first_value(policy.get('history_count'), 0))}`.
-- **Reserve-liquidity level:** `{md_cell(liquidity_state)}`. Current normalized value: `{fmt_num(self._first_value(liquidity.get('normalized_liquidity_pct_gdp'), liquidity.get('normalized_liquidity')), ':,.3f', '% of GDP')}`; historical percentile: `{fmt_num(self._first_value(liquidity.get('current_percentile'), liquidity.get('liquidity_percentile')), ':.1f', 'th')}`; thresholds: P40 `{fmt_num(self._first_value(liquidity.get('historical_p40'), liquidity.get('threshold_40')), ':,.3f')}`, P60 `{fmt_num(self._first_value(liquidity.get('historical_p60'), liquidity.get('threshold_60')), ':,.3f')}`.
-  - Current inputs — Fed assets: `{fmt_num(self._first_value(liquidity.get('fed_assets_millions'), liquidity.get('fed_assets_value'), liquidity.get('fed_assets')), ':,.2f', ' M')}`; TGA: `{fmt_num(self._first_value(liquidity.get('tga_millions'), liquidity.get('tga_value'), liquidity.get('tga')), ':,.2f', ' M')}`; ON RRP: `{fmt_num(self._first_value(liquidity.get('rrp_billions'), liquidity.get('rrp_value'), liquidity.get('rrp')), ':,.2f', ' B')}`; nominal GDP: `{fmt_num(self._first_value(liquidity.get('nominal_gdp_billions'), liquidity.get('nominal_gdp_value'), liquidity.get('nominal_gdp')), ':,.2f', ' B')}`.
-  - Observation dates — Fed assets: `{self._date_value(self._first_value(liquidity.get('fed_assets_date'), liquidity_dates.get('fed_assets')))}`; TGA: `{self._date_value(self._first_value(liquidity.get('tga_date'), liquidity_dates.get('tga')))}`; ON RRP: `{self._date_value(self._first_value(liquidity.get('rrp_date'), liquidity_dates.get('rrp')))}`; nominal GDP: `{self._date_value(self._first_value(liquidity.get('nominal_gdp_date'), liquidity_dates.get('nominal_gdp')))}`.
-  - Historical sample: `{self._date_value(liquidity_history_start)}` through `{self._date_value(liquidity_history_end)}`; count `{md_cell(self._first_value(liquidity.get('history_count'), liquidity.get('history_sample_count'), 0))}`.
-""".strip() + "\n"
+### Policy level · {md_cell(policy_state)}
 
-        momentum_md = f"""
-## Momentum
+The effective fed funds rate less core PCE inflation gives a real policy rate of **{fmt_num(real_rate, ':+.3f', '%')}**. Subtracting the estimated neutral real rate gives a gap of **{fmt_num(gap, ':+.3f', ' pp')}**. The neutral band runs from −0.50 to +0.50 percentage points, inclusive.
 
-Momentum is a separate overlay and does not change the current level-based quadrant.
-{momentum_row('Policy', policy, policy_momentum, '30d')}
-{momentum_row('Policy', policy, policy_momentum, '90d')}
-{momentum_row('Liquidity', liquidity, liquidity_momentum, '30d')}
-{momentum_row('Liquidity', liquidity, liquidity_momentum, '90d')}
-""".strip() + "\n"
+| Policy input | Value | Observation |
+| :--- | ---: | :--- |
+| Effective fed funds (DFF) | {fmt_num(dff, ':.3f', '%')} | {observed(policy, 'dff')} |
+| Core PCE, year over year | {fmt_num(pce, ':.3f', '%')} | {observed(policy, 'core_pce')} |
+| Neutral real rate (HLW r-star) | {fmt_num(rstar, ':+.3f', '%')} | {observed(policy, 'rstar')} |
 
-        consensus_quality = self._first_value(consensus.get("quality"), "UNAVAILABLE")
-        consensus_reasons = self._list_value(consensus.get("reasons"))
-        consensus_reason_text = "; ".join(md_cell(reason) for reason in consensus_reasons) or "None reported"
-        def forecast_timing(metric_name: str) -> str:
-            metric_data = next(
-                (item for item in self._list_value(consensus.get("metrics"))
-                 if isinstance(item, dict) and item.get("metric") == metric_name),
-                {},
-            )
-            target = metric_data.get("period") or self._date_value(metric_data.get("target_date"))
-            horizon = metric_data.get("horizon_months")
-            horizon_label = "N/A" if horizon is None else f"{horizon} {'month' if horizon == 1 else 'months'}"
-            return f"target: `{md_cell(target)}`; horizon: `{horizon_label}`"
+Historical real-rate percentile {fmt_num(policy.get('historical_percentile'), ':.1f')} · {sample(policy)}. The percentile provides context only.
 
-        consensus_md = f"""
-## Consensus
+### Reserve Liquidity Level · {md_cell(liquidity_state)}
 
-Market consensus is a forward-looking overlay and never changes the current quadrant.
-- **Policy consensus:** `{md_cell(self._first_value(consensus.get('policy_direction'), consensus.get('policy'), 'N/A'))}`; expected Fed funds target or midpoint `{fmt_num(consensus.get('expected_dff'), ':,.3f', '%')}`; {forecast_timing('FED_FUNDS_RATE')}.
-- **Fed balance-sheet consensus:** `{md_cell(self._first_value(consensus.get('balance_sheet_direction'), consensus.get('balance_sheet'), 'N/A'))}`; expected Fed assets `{fmt_num(consensus.get('expected_fed_assets'), ':,.2f', ' B')}`; {forecast_timing('FED_BALANCE_SHEET_ASSETS')}.
-- **Survey reference/results available from:** `{self._date_value(self._first_value(consensus.get('survey_reference_date'), consensus.get('reference_date'), consensus.get('selected_survey_date'), consensus.get('survey_date')))}` / `{self._date_value(consensus.get('publication_date'))}`; quality: `{md_cell(consensus_quality)}`.
-- **Metric / unit:** `{md_cell(consensus.get('metric') or 'N/A')}` / `{md_cell(consensus.get('unit') or 'N/A')}`; parsing status: `{md_cell(consensus.get('parsing_status') or 'N/A')}`; provider: `{md_cell(consensus.get('provider') or 'N/A')}`.
-- **Source URL:** `{md_cell(consensus.get('source_url') or 'N/A')}`.
-- **Consensus reasons:** {consensus_reason_text}.
-""".strip() + "\n"
+The aligned weekly proxy is **{fmt_num(liquidity.get('reserve_liquidity_billions'), ':,.3f', 'B', '$')}** or **{fmt_num(pct_gdp, ':.3f', '% of GDP')}** · percentile **{fmt_num(percentile, ':.1f')}**.
 
-        favored = ", ".join(md_cell(item) for item in self._list_value(quadrant.get("favored_sectors"))) or "None listed"
-        company_types = ", ".join(md_cell(item) for item in self._list_value(quadrant.get("favored_company_types"))) or "None listed"
-        disfavored = ", ".join(md_cell(item) for item in self._list_value(quadrant.get("disfavored_sectors"))) or "None listed"
-        interpretation_md = f"""
-## Interpretation
+| Liquidity input | Value | Observation |
+| :--- | ---: | :--- |
+| Fed assets | {billions('fed_assets')} | {observed(liquidity, 'fed_assets')} |
+| Less Treasury General Account | {billions('tga')} | {observed(liquidity, 'tga')} |
+| Less overnight reverse repos | {fmt_num(rrp, ':,.3f', 'B', '$')} | {observed(liquidity, 'rrp')} |
+| Nominal GDP | {fmt_num(gdp, ':,.3f', 'B', '$')} | {observed(liquidity, 'nominal_gdp')} |
 
-- **Macro interpretation:** {md_cell(quadrant.get('description') or 'No structured interpretation is available.')}
-- **Favored sector hypotheses:** {favored}.
-- **Preferred company characteristics:** {company_types}.
-- **Disfavored sector hypotheses:** {disfavored}.
-- **Quality caveat:** sector mappings are research hypotheses; independent evidence factors remain visible below.
-""".strip() + "\n"
+P40 **{fmt_num(p40, ':.3f', '%')}** · Median **{fmt_num(liquidity.get('historical_median'), ':.3f', '%')}** · P60 **{fmt_num(p60, ':.3f', '%')}** of GDP. Liquidity is scarce at or below P40 and abundant at or above P60.
 
-        quality_reasons = self._list_value(quality.get("reasons"))
-        quality_reasons.extend(self._list_value(quality.get("policy_reasons")))
-        quality_reasons.extend(self._list_value(quality.get("liquidity_reasons")))
-        quality_reasons.extend(self._list_value(quality.get("actionability_reasons")))
-        quality_reasons.extend(self._list_value(quality.get("missing_inputs")))
-        quality_reasons.extend(self._list_value(quality.get("conflicts")))
-        quality_reasons.extend(self._list_value(regime.get("missing_inputs")))
-        quality_reasons.extend(self._list_value(regime.get("conflicts")))
-        quality_reason_text = "; ".join(md_cell(reason) for reason in quality_reasons) or "None reported"
-        input_ages = quality.get("input_ages") or quality.get("ages") or {}
-        age_text = ", ".join(
-            f"{md_cell(key)} `{md_cell(value)}` days"
-            for key, value in input_ages.items()
-            if value is not None
-        ) or "Unavailable"
-        data_quality_md = f"""
-## Data Quality
+Weekly sample · {sample(liquidity)}."""
 
-- **Overall quality:** `{md_cell(self._first_value(quality.get('quality'), quality.get('overall'), quadrant.get('quality'), 'UNAVAILABLE'))}`; policy quality: `{md_cell(policy.get('quality') or 'N/A')}`; liquidity quality: `{md_cell(liquidity.get('quality') or 'N/A')}`.
-- **Input ages:** {age_text}.
-- **Reasons, missing inputs, and conflicts:** {quality_reason_text}.
-""".strip() + "\n"
-
-        return "\n".join((current_state_md, momentum_md, consensus_md, interpretation_md, data_quality_md))
+        interpretation = quadrant.get("description") or "No structured interpretation is available."
+        if situation_id == 0:
+            neutral = []
+            if policy_state == "NEUTRAL":
+                neutral.append("The policy gap is within the neutral band.")
+            if liquidity_state == "NEUTRAL":
+                neutral.append("Liquidity lies between the 40th and 60th percentiles.")
+            if neutral:
+                interpretation = " ".join(neutral) + " Both levels must be outside their neutral bands to select a quadrant."
+        checks = {
+            1: "Check whether hiring and high-yield credit support demand.",
+            2: "Check real yields, the dollar and debt burdens before drawing a defensive sector conclusion.",
+            3: "Check credit losses, deposit costs and funding pressure before interpreting bank margins.",
+            4: "Check Fed assets, the Treasury account and reverse repos separately. Confirm any cyclical hypothesis against inflation, commodities and credit.",
+        }
+        risk = checks.get(situation_id, "Recheck both levels and funding pressure after the next release.")
+        return "\n\n".join((
+            current,
+            self._momentum_markdown(regime),
+            self._consensus_markdown(regime["consensus"]),
+            f"## Interpretation\n\n{md_cell(interpretation)} {risk}",
+            self._quality_markdown(regime, self._source_health(analysis) if health is None else health),
+        )) + "\n"
 
     def print_terminal_dashboard(self, analysis: Dict[str, Any]):
         """Prints a clean, institutional-grade ASCII dashboard to terminal."""
@@ -1034,60 +1185,79 @@ Market consensus is a forward-looking overlay and never changes the current quad
         print("\n" + "=" * 100 + "\n")
 
     def generate_markdown_report(self, analysis: Dict[str, Any]) -> str:
-        """Generates a detailed Markdown report file with 100% defensive format protection."""
+        """Publish one report and its comparison state without mutating the evidence."""
         today_str = analysis.get("summary", {}).get("date", datetime.now().strftime("%Y-%m-%d"))
-        summary = analysis.get("summary", {})
-        liq = analysis.get("liquidity_details", {})
-        policy = analysis.get("policy_details", {})
-        yc = analysis.get("yield_curve_details", {})
-        credit = analysis.get("credit_details", {})
-        mkt = analysis.get("market_details", {})
-        macro = analysis.get("macro_details", {})
-        news_events = analysis.get("news_events", [])
-        valuations = analysis.get("sector_valuations", [])
+        health = self._source_health(analysis)
+        failures = self._source_failures(health)
+
+        def observation(key):
+            return self._date_value(health[key].observation_time) if key in health else "N/A"
+
+        def context(section):
+            return {k: v for k, v in analysis.get(section, {}).items() if k not in failures}
+
+        liq = context("liquidity_details")
+        policy = context("policy_details")
+        yc = context("yield_curve_details")
+        credit = context("credit_details")
+        mkt = context("market_details")
+        macro = context("macro_details")
         ai_ecosystem = analysis.get("ai_ecosystem", [])
         evidence_assessments = analysis.get("evidence_assessments", [])
         constituent_assessments = analysis.get("constituent_assessments", [])
-        macro_sit = analysis.get("macro_situation", {})
+        macro_sit = self._structured_regime(analysis)["quadrant"]
 
-        stale_warning_md = ""
-        try:
-            latest_obs = self.storage.get_latest_observation('treasury_10y')
-            if latest_obs and latest_obs.get('updated_at'):
-                last_up = datetime.fromisoformat(latest_obs['updated_at'])
-                if (datetime.now() - last_up).total_seconds() > 48 * 3600:
-                    stale_warning_md = "\n> [!WARNING]\n> **DATA STALENESS DETECTED**: The underlying macro data hasn't been updated in over 48 hours. Run the fetch job to ensure accuracy.\n"
-        except Exception:
-            pass
+        # A lost feed is an evidence gap. Suppress carried values and dependent
+        # diagnostic labels, leaving the independent level classifier untouched.
+        if "cpi" in failures:
+            macro.pop("cpi_yoy", None)
+        for key, field in (("fed_total_assets", "fed_assets_billion"), ("tga_balance", "tga_billion"),
+                           ("reverse_repo", "rrp_billion")):
+            if key in failures:
+                liq.pop(field, None)
+                liq.pop("net_liquidity", None)
+                liq.pop("change_30d_billion", None)
+        if policy.get("source") in failures:
+            policy.pop("policy_rate", None)
+            policy.pop("policy_rate_change_30d", None)
+        if "treasury_10y" in failures or "breakeven_10y" in failures:
+            policy.pop("real_yield_10y", None)
+        if yc.get("spread_10y_2y") is None:
+            yc.pop("regime", None)
+        if mkt.get("vix") is None:
+            mkt.pop("vix_state", None)
+        withheld_notables = set()
+        for key, signal, notable_key in (
+            ("cnn_fear_greed_index", "cnn_fear_greed_signal", "sentiment:cnn_fear_greed"),
+            ("shiller_pe", "shiller_pe_signal", "valuation:shiller_pe"),
+        ):
+            if key in failures:
+                mkt[signal] = f"Source unavailable. Last observation {observation(key)}."
+                withheld_notables.add(notable_key)
 
+        hypotheses = []
+        if macro_sit.get("situation_id") in {1, 2, 3, 4}:
+            for label, key in (
+                ("Potential tailwinds", "favored_sectors"),
+                ("Company characteristics", "favored_company_types"),
+                ("Potential headwinds", "disfavored_sectors"),
+            ):
+                values = self._list_value(macro_sit.get(key))
+                if values:
+                    hypotheses.append(f"- **{label}** · " + ", ".join(md_cell(s) for s in values))
+        hypothesis_md = "\n".join(hypotheses)
+        sit_section_md = f"""## 1. Active Macro Situation — Risk Checks
 
-        # Build 4 Macro Situations Section
-        sit_section_md = ""
-        if macro_sit:
-            fav_sec_list = "\n".join([f"- {s}" for s in macro_sit.get("favored_sectors", [])])
-            fav_comp_list = "\n".join([f"- {c}" for c in macro_sit.get("favored_company_types", [])])
-            dis_sec_list = "\n".join([f"- {d}" for d in macro_sit.get("disfavored_sectors", [])])
+Review labor, inflation, credit and valuation before drawing any sector conclusions. Taxes and holding periods can change the result for a 3–12 month horizon.
 
-            sit_section_md = f"""
-## 1. Active Macro Situation (2x2 Matrix Analysis)
+| Measure | Reading | Observation |
+| :--- | ---: | :--- |
+| Unemployment rate | {fmt_num(macro.get('unemployment_rate'), ':.1f', '%')} | {observation('unemployment_rate')} |
+| [Real-time Sahm Rule](https://fred.stlouisfed.org/series/SAHMREALTIME) · threshold +0.50 pp | {fmt_num(macro.get('sahm_realtime'), ':+.2f', ' pp')} | {observation('sahm_realtime')} |
+| Initial unemployment claims | {fmt_num(macro.get('initial_claims'), ':,.0f')} | {observation('initial_claims')} |
+| CPI, year over year | {fmt_num(macro.get('cpi_yoy'), ':.2f', '%')} | {observation('cpi')} |
 
-> [!IMPORTANT]
-> **Active Quadrant**: `{macro_sit.get('name', 'N/A')}`
-> - **Rates Stance**: `{macro_sit.get('rates_label', 'N/A')}`
-> - **Reserve Liquidity Level**: `{macro_sit.get('bs_label', 'N/A')}`
-> - **Macro Environment**: {macro_sit.get('description', '')}
-
-### Sector & Company Type Alignment for Current Situation
-
-#### Favored Sectors
-{fav_sec_list}
-
-#### Preferred Company Characteristics
-{fav_comp_list}
-
-#### Disfavored / High Risk Sectors
-{dis_sec_list}
-"""
+{hypothesis_md}""".strip()
 
         # Build the selective sector evidence markdown section.
         evidence_section_md = self._sector_evidence_section(evidence_assessments)
@@ -1122,12 +1292,12 @@ Tracking valuation multiples and downstream physical dependencies across compute
         rrp_val = fmt_num(liq.get('rrp_billion'), ":,.2f", " B", prefix="$")
 
         policy_rate_val = fmt_num(policy.get('policy_rate'), ":.2f", "%")
-        policy_change_val = fmt_num(policy.get('policy_rate_change_30d'), ":+.2f", "%")
+        policy_change_val = fmt_num(policy.get('policy_rate_change_30d'), ":+.2f", " pp")
         real_yield_val = fmt_num(policy.get('real_yield_10y'), ":+.2f", "%")
         t10_val = fmt_num(yc.get('treasury_10y'), ":.2f", "%")
         t2_val = fmt_num(yc.get('treasury_2y'), ":.2f", "%")
-        s10_2_val = fmt_num(yc.get('spread_10y_2y'), ":+.2f", "%")
-        s10_3m_val = fmt_num(yc.get('spread_10y_3m'), ":+.2f", "%")
+        s10_2_val = fmt_num(yc.get('spread_10y_2y'), ":+.2f", " pp")
+        s10_3m_val = fmt_num(yc.get('spread_10y_3m'), ":+.2f", " pp")
 
         hy_oas_val = fmt_num(credit.get('high_yield_oas'), ":.2f", "%")
         ig_oas_val = fmt_num(credit.get('invest_grade_oas'), ":.2f", "%")
@@ -1141,89 +1311,76 @@ Tracking valuation multiples and downstream physical dependencies across compute
         copper_val = fmt_num(mkt.get('copper'), ":.2f", prefix="$")
         fear_greed_val = fmt_num(mkt.get('cnn_fear_greed_index'), ":.2f")
         fear_greed_signal = md_cell(mkt.get('cnn_fear_greed_signal', 'N/A'))
-        shiller_pe_val = fmt_num(mkt.get('shiller_pe'), ":.2f")
+        shiller_pe_val = fmt_num(mkt.get('shiller_pe'), ":.2f", "x")
         shiller_pe_signal = md_cell(mkt.get('shiller_pe_signal', 'N/A'))
-        current_notable_items = self._build_notable_items(analysis)
-        previous_notable_items = self._load_previous_notable_items(today_str)
+        current_notable_items = self._build_notable_items({**analysis, "market_details": mkt})
+        previous_notable_items = [
+            item for item in self._load_previous_notable_items(today_str)
+            if item.key not in withheld_notables
+        ]
         notable_summary_md = self._build_notable_summary_md(
             current_notable_items, previous_notable_items
         )
-        regime_sections_md = self._regime_sections_markdown(analysis)
+        regime_sections_md = self._regime_sections_markdown(analysis, health)
 
         report_content = f"""# Daily Macro Evidence Report ({today_str})
-*Automated Capture Engine & Institutional Research Framework (Defiant Gatekeeper)*
+
+*Defiant Gatekeeper · 3–12 month research horizon*
+
 > {RESEARCH_DISCLOSURE}
-{stale_warning_md}
----
-{notable_summary_md}
----
+
 {regime_sections_md}
----
+{notable_summary_md}
 {sit_section_md}
----
 
 ## 2. Federal Reserve & Reserve Liquidity Proxy
 
-Reserve liquidity proxy is calculated as `Fed Total Assets - TGA Balance - Reverse Repo Facility (RRP)`. It is a useful banking-system liquidity heuristic, not a complete measure of money supply or global liquidity.
+This dollar estimate uses the latest available date for each component. Changes in overnight reverse repos can move it between weekly releases. The quadrant uses the aligned weekly ratio to GDP above. Neither estimate measures broad money or establishes that the Fed is buying assets.
 
-| Component | Value (Billions USD) | Notes / Description |
-| :--- | :--- | :--- |
-| **Reserve Liquidity Proxy** | **{net_liq_val}** | **30-Day Change: {change_30d_val}** |
-| Fed Total Assets | {fed_assets_val} | Total Balance Sheet Size |
-| Treasury General Account (TGA) | {tga_val} | Treasury Cash Buffer at Fed |
-| Reverse Repo Facility (RRP) | {rrp_val} | Overnight Liquidity Drain |
-
----
+| Component | Billions of USD | Observation |
+| :--- | ---: | :--- |
+| **Reserve Liquidity Proxy** | **{net_liq_val}** | 30-day change from the Fed assets reference date {change_30d_val} |
+| Fed total assets | {fed_assets_val} | {observation('fed_total_assets')} |
+| Treasury General Account | {tga_val} | {observation('tga_balance')} |
+| Overnight reverse repos | {rrp_val} | {observation('reverse_repo')} |
 
 ## 3. Yield Curve & Interest Rates
 
-The yield curve slope is a key indicator of economic cycle transitions and recession risk, especially when confirmed by labor, credit, and earnings data.
-
-| Rate / Spread | Current Level | Institutional Signal |
-| :--- | :--- | :--- |
-| **Policy Rate** | `{policy_rate_val}` | Source: `{policy.get('source', 'N/A')}` / Stance: `{policy.get('policy_stance', 'N/A')}` |
-| **Policy Rate 30d Change** | `{policy_change_val}` | Momentum diagnostic overlay; the matrix uses the real-policy gap level |
-| **10Y Real Yield Proxy** | `{real_yield_val}` | 10Y Treasury minus 10Y breakeven |
-| **10-Year Treasury Yield** | `{t10_val}` | Benchmark Long Rate |
-| **2-Year Treasury Yield** | `{t2_val}` | Short Rate / Fed Expectations |
-| **10Y - 2Y Spread** | `{s10_2_val}` | **Regime: {yc.get('regime', 'N/A')}** |
-| **10Y - 3M Spread** | `{s10_3m_val}` | Classic Recession Gauge |
-
----
+| Rate or spread | Level | Context |
+| :--- | ---: | :--- |
+| Nominal policy rate | {policy_rate_val} | {md_cell(policy.get('source') or 'N/A')} |
+| Nominal rate change over 30 days | {policy_change_val} | Separate from the real policy gap |
+| 10Y real yield proxy | {real_yield_val} | 10Y Treasury minus 10Y breakeven |
+| 10Y Treasury yield | {t10_val} | {observation('treasury_10y')} |
+| 2Y Treasury yield | {t2_val} | {observation('treasury_2y')} |
+| 10Y − 2Y spread | {s10_2_val} | {md_cell(yc.get('regime', 'N/A'))} |
+| 10Y − 3M spread | {s10_3m_val} | {observation('spread_10y_3m')} |
 
 ## 4. Credit Markets & Risk Appetite
 
-Credit spreads measure corporate risk premiums and systemic financial tightness.
+| Metric | Level | Observation |
+| :--- | ---: | :--- |
+| [ICE BofA US High Yield OAS](https://fred.stlouisfed.org/series/BAMLH0A0HYM2) | {hy_oas_val} | {observation('high_yield_oas')} |
+| [ICE BofA AAA US Corporate OAS](https://fred.stlouisfed.org/series/BAMLC0A1CAAA) | {ig_oas_val} | {observation('invest_grade_oas')} |
+| [Chicago Fed Adjusted National Financial Conditions Index](https://fred.stlouisfed.org/series/ANFCI) | {nfci_val} | {observation('chicago_fed_nfci')} |
 
-| Metric | Current Value | Threshold Benchmark |
-| :--- | :--- | :--- |
-| **ICE BofA High Yield OAS** | `{hy_oas_val}` | Normal: <4.5%, Stress: >5.0%, Panic: >8.0% |
-| **Investment Grade OAS** | `{ig_oas_val}` | High Quality Corporate Premium |
-| **Chicago Fed Financial Conditions** | `{nfci_val}` | Negative = Loose, Positive = Tight |
+A widening high-yield spread can flag credit stress. AAA covers only the highest-rated segment of investment grade. A positive adjusted index indicates tighter conditions than economic activity and inflation would suggest.
 
----
 {evidence_section_md}
----
 {constituent_section_md}
----
 {ai_section_md}
----
-
 ## 8. Market Risk, Volatility & Commodities
 
-| Asset / Risk Gauge | Current Price / Level | Signal |
-| :--- | :--- | :--- |
-| **CBOE Volatility (VIX)** | `{vix_val}` | `{mkt.get('vix_state', 'N/A')}` |
-| **US Dollar Index (DXY)** | `{dxy_val}` | Global Currency Tightness |
-| **S&P 500 Index** | `{sp500_val}` | US Equity Benchmark |
-| **CNN Fear & Greed Index** | `{fear_greed_val}` | `{fear_greed_signal}` |
-| **Shiller PE Ratio** | `{shiller_pe_val}` | `{shiller_pe_signal}` |
-| **WTI Crude Oil** | `{crude_val}` | Energy Cost Drivers |
-| **Gold** | `{gold_val}` | Monetary Protection / Safe Haven |
-| **Copper** | `{copper_val}` | Industrial Demand Indicator |
-
----
-*{RESEARCH_DISCLOSURE}*
+| Indicator | Level | Context |
+| :--- | ---: | :--- |
+| CBOE Volatility (VIX) | {vix_val} | {md_cell(mkt.get('vix_state', 'N/A'))} |
+| US Dollar Index (DXY) | {dxy_val} | {observation('dxy')} |
+| S&P 500 Index | {sp500_val} | {observation('sp500')} |
+| CNN Fear & Greed Index | {fear_greed_val} | {fear_greed_signal} |
+| Shiller PE Ratio | {shiller_pe_val} | {shiller_pe_signal} |
+| WTI crude oil | {crude_val} | {observation('crude_oil')} |
+| Gold | {gold_val} | {observation('gold')} |
+| Copper | {copper_val} | {observation('copper')} |
 """
 
         report_filename = self.output_dir / f"macro_report_{today_str}.md"

@@ -153,7 +153,9 @@ def main():
 
     try:
         if args.command == "run":
-            run_daily_job()
+            result = run_daily_job()
+            if result.get("status") != "SUCCESS":
+                raise RuntimeError(result.get("message") or "Daily capture failed")
         elif args.command == "dashboard":
             analyzer = MacroAnalyzer()
             reporter = MacroReporter()

@@ -144,12 +144,13 @@ def test_stale_liquidity_component_withholds_core_state():
         [1_000_000.0] * 270,
         "2026-07-01",
         "7D",
-    )
+    ).assign(vintage_date=fixture["as_of"])
 
     out = classify_liquidity_level(**fixture)
 
     assert out["state"] is None
     assert out["core_state"] is None
+    assert out["momentum_30d"] is None
     assert out["quality"] == "INSUFFICIENT_DATA"
     assert any("fed assets" in reason.lower() and "stale" in reason.lower() for reason in out["reasons"])
 
@@ -389,6 +390,9 @@ def test_policy_uses_real_rate_gap_not_recent_direction():
 def test_policy_boundaries_are_neutral():
     assert classify_policy_gap(4.0 - 3.0, 0.5) == "NEUTRAL"
     assert classify_policy_gap(2.0 - 2.0, 0.5) == "NEUTRAL"
+    inflation = 100 * (103.0 / 100.0 - 1.0)
+    assert classify_policy_gap(3.5 - inflation, 1.0) == "NEUTRAL"
+    assert classify_policy_gap(4.5 - inflation, 1.0) == "NEUTRAL"
 
 
 def test_policy_boundaries_just_outside_neutral_band_are_actionable():
@@ -446,7 +450,7 @@ def test_stale_rstar_withholds_state():
     assert any("r-star" in reason.lower() and "stale" in reason.lower() for reason in out["reasons"])
 
 
-def test_rstar_freshness_uses_publication_date_when_available():
+def test_rstar_reports_observation_and_availability_ages_separately():
     rstar = series(("2026-01-01", 0.10)).assign(
         publication_date=pd.to_datetime(["2026-05-29"]),
         vintage_date=pd.to_datetime(["2026-05-29"]),
@@ -464,7 +468,105 @@ def test_rstar_freshness_uses_publication_date_when_available():
 
     assert out["state"] == "RESTRICTIVE"
     assert out["rstar_date"] == pd.Timestamp("2026-01-01")
-    assert out["rstar_age_days"] == 78
+    assert out["rstar_age_days"] == 226
+    assert out["rstar_observation"]["availability_age_days"] == 78
+
+
+def test_newly_downloaded_stale_observations_are_still_stale():
+    as_of = pd.Timestamp("2026-08-15")
+    out = classify_policy_level(
+        series(("2026-08-07", 4.25)).assign(vintage_date=as_of),
+        series(("2026-04-30", 120.0), ("2025-04-30", 116.0)).assign(vintage_date=as_of),
+        series(("2025-10-01", 0.1)).assign(vintage_date=as_of, publication_date=as_of),
+        as_of,
+    )
+    assert out["state"] is None
+    assert out["ages"] == {"dff": 8, "core_pce": 107, "rstar": 318}
+    assert sum("stale" in reason for reason in out["reasons"]) == 3
+
+
+def test_future_release_revision_and_units_do_not_replace_eligible_observations():
+    dff = series(("2026-08-14", 4.25), ("2026-08-14", 9.50), ("2026-08-17", float("inf")))
+    dff["vintage_date"] = ["2026-08-14", "2026-08-15", "2026-08-15"]
+    dff["release_date"] = ["2026-08-14", "2026-08-16", "2026-08-15"]
+    dff["unit"] = ["percent", "dollars", "dollars"]
+    out = classify_policy_level(
+        dff,
+        series(("2026-06-30", 120.0), ("2025-06-30", 116.0)),
+        series(("2026-06-30", 0.1)),
+        pd.Timestamp("2026-08-15"),
+    )
+    assert out["state"] == "RESTRICTIVE"
+    assert out["dff_value"] == 4.25
+    assert out["future_rows_excluded"] == {"dff": 2}
+
+
+def test_policy_momentum_resolves_each_input_at_the_historical_cutoff():
+    pce = series(("2025-06-30", 100), ("2026-06-30", 103), ("2026-06-30", 104))
+    pce["vintage_date"] = ["2025-07-01", "2026-07-01", "2026-08-01"]
+    dff = series(("2026-07-14", 4.5), ("2026-07-15", 8.00), ("2026-08-14", 4.25))
+    dff["vintage_date"] = ["2026-07-15", "2026-07-17", "2026-08-15"]
+    rstar = series(("2026-03-31", 0.10), ("2026-06-30", 0.20))
+    rstar["publication_date"] = ["2026-05-01", "2026-08-01"]
+    out = classify_policy_level(dff, pce, rstar, pd.Timestamp("2026-08-15"))
+    assert out["momentum_30d_date"] == pd.Timestamp("2026-07-14")
+    assert out["momentum_30d_prior_value"] == 1.4
+    assert out["momentum_30d_value"] == -1.35
+    assert out["momentum_90d_prior_value"] is None
+    assert out["history_vintage_status"] == "VINTAGE_DATED"
+
+
+def test_initial_fred_history_cannot_supply_unobserved_momentum_vintages():
+    dff = series(("2026-07-14", 4.50), ("2026-08-14", 4.25)).assign(
+        vintage_date="2026-08-15", source_url="https://fred.stlouisfed.org/series/DFF"
+    )
+    out = classify_policy_level(
+        dff, series(("2026-06-30", 120.0), ("2025-06-30", 116.0)),
+        series(("2026-06-30", 0.1)), pd.Timestamp("2026-08-15"),
+    )
+    assert out["state"] == "RESTRICTIVE"
+    assert out["momentum_30d"] is None
+    assert out["history_vintage_status"] == "UNVERIFIED"
+
+
+def test_weekly_anchor_excludes_gdp_revision_released_after_the_anchor():
+    fixture = liquidity_fixture()
+    gdp = fixture["nominal_gdp"]
+    gdp["release_date"] = gdp["date"]
+    later = gdp.tail(1).assign(value=33_000, release_date=pd.Timestamp("2026-08-15"))
+    fixture["nominal_gdp"] = pd.concat([gdp, later], ignore_index=True)
+    out = classify_liquidity_level(**fixture)
+    assert out["nominal_gdp_billions"] == 30_000
+    assert out["normalized_liquidity_pct_gdp"] == 19.5
+    assert out["momentum_30d_prior_value"] == 19.851
+    assert out["history_vintage_status"] == "UNVERIFIED"
+
+
+def test_bad_corroboration_units_cannot_trigger_pressure():
+    fixture = liquidity_fixture(effr=4.39, iorb=4.40, sofr=4.51)
+    fixture["iorb"]["unit"] = "basis points"
+    out = classify_liquidity_level(**fixture)
+    assert out["state"] == "ABUNDANT"
+    assert out["quality"] == "PARTIAL"
+    assert out["effr_iorb_spread_bp"] is None
+    assert out["pressure_flags"] == []
+    assert any("IORB unit mismatch" in reason for reason in out["reasons"])
+
+
+def test_fresh_individual_rates_cannot_reuse_a_stale_common_window():
+    fixture = liquidity_fixture()
+    for key, latest, value in [
+        ("effr", "2026-08-12", 4.39),
+        ("iorb", "2026-08-13", 4.40),
+        ("sofr", "2026-08-14", 4.51),
+    ]:
+        old = dated([value] * 5, "2026-07-31", "D")
+        fixture[key] = pd.concat([old, series((latest, value))], ignore_index=True)
+    out = classify_liquidity_level(**fixture)
+    assert out["state"] == "ABUNDANT"
+    assert out["quality"] == "PARTIAL"
+    assert out["corroboration_dates"] == []
+    assert out["pressure_flags"] == []
 
 
 def test_nonfinite_required_inputs_withhold_state():

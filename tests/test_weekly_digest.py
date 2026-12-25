@@ -1,10 +1,11 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import pandas as pd
 
-from weekly_digest import WeeklyDigestGenerator, fmt_val, fmt_delta
+from weekly_digest import WeeklyDigestGenerator, fmt_val, fmt_delta, run_weekly_digest
 from report_manifest import build_weekly_digest_manifest, build_report_manifest
 
 
@@ -129,7 +130,7 @@ class TestWeeklyDigest(unittest.TestCase):
         content_21 = file_21.read_text(encoding="utf-8")
         self.assertIn("Weekly Macro Digest", content_21)
         self.assertIn("Nominal policy rate (DFF)", content_21)
-        self.assertIn("it does not mean nominal interest rates are low", content_21)
+        self.assertIn("neutral gap falls within ±0.50 percentage points", content_21)
         self.assertNotIn("Policy gap remains within gate boundaries", content_21)
         self.assertIn("## 1. Active Macro Situation", content_21)
         self.assertIn("## 2. Weekly Indicator Movements", content_21)
@@ -137,6 +138,38 @@ class TestWeeklyDigest(unittest.TestCase):
 
         # Latest should match the newest digest
         self.assertEqual(latest_file.read_text(encoding="utf-8"), content_21)
+
+    def test_incremental_run_keeps_older_reports_and_metadata(self):
+        generator = WeeklyDigestGenerator(self.snapshots_csv, self.observations_csv, self.news_csv, self.output_dir)
+        expected = generator.build_all_weekly_digests()
+        prior = self.output_dir / "weekly_digest_2026-08-14.md"
+        prior.write_text("Preserved")
+        with patch("weekly_digest.WeeklyDigestGenerator", return_value=generator), patch.object(
+            generator, "build_weekly_digest", wraps=generator.build_weekly_digest
+        ) as build:
+            self.assertEqual(run_weekly_digest(), expected[:1])
+            build.assert_called_once()
+        self.assertEqual(prior.read_text(), "Preserved")
+        self.assertEqual(json.loads((self.output_dir / "weekly_digests_index.json").read_text()), expected)
+
+    def test_missing_and_intraperiod_changes(self):
+        data = pd.read_csv(self.snapshots_csv)
+        interim = data.iloc[0].copy()
+        interim["date"] = "2026-08-19"
+        data.loc[len(data)] = interim
+        data.loc[1, ["situation_id", "policy_state", "liquidity_state"]] = None
+        data["shiller_pe"] = 39.65
+        data.to_csv(self.snapshots_csv, index=False)
+        generator = WeeklyDigestGenerator(self.snapshots_csv, self.observations_csv, self.news_csv, self.output_dir)
+        newest, older = generator.get_available_weeks()
+        self.assertIn("quadrant changed", generator.generate_weekly_digest_markdown(newest))
+        report = generator.generate_weekly_digest_markdown(older)
+        self.assertIn("Policy UNAVAILABLE", report)
+        self.assertIn("Too few classified dates", report)
+        self.assertNotIn("39.65", report)
+        self.assertNotIn("20.26%", report)
+        self.assertNotIn("de-risking", report)
+        self.assertIsNone(generator.compute_weekly_deltas("2026-08-10", "2026-08-10")["market"]["sp500"]["pct"])
 
     def test_build_weekly_digest_manifest(self):
         generator = WeeklyDigestGenerator(

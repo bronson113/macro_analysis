@@ -9,6 +9,7 @@ historical tests.
 from __future__ import annotations
 
 import math
+from bisect import bisect_right
 from typing import Any, Dict, Iterable, Optional
 
 import pandas as pd
@@ -94,6 +95,9 @@ def classify_policy_gap(real_policy_rate: Optional[float], rstar: Optional[float
         return None
     if not math.isfinite(gap):
         return None
+    # YoY index division introduces a few ulps even for exact decimal inputs.
+    if math.isclose(abs(gap), POLICY_GAP_THRESHOLD_PP, rel_tol=0.0, abs_tol=1e-12):
+        return "NEUTRAL"
     if gap > POLICY_GAP_THRESHOLD_PP:
         return "RESTRICTIVE"
     if gap < -POLICY_GAP_THRESHOLD_PP:
@@ -110,54 +114,92 @@ def _timestamp(value: Any) -> pd.Timestamp:
     return result
 
 
-def _prepare_series(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
-    """Normalize a source frame without mutating the caller's object."""
+def _date_column(values: pd.Series) -> pd.Series:
+    # MacroStorage already parsed its dates. API and CSV callers may still
+    # supply ISO strings or timestamps with an explicit timezone.
+    if pd.api.types.is_datetime64_dtype(values.dtype):
+        return values
+    return pd.to_datetime(values, errors="coerce", utc=True).dt.tz_convert(None)
 
-    if frame is None or not isinstance(frame, pd.DataFrame):
-        result = pd.DataFrame(columns=["date", "value"])
-        result.attrs["nonfinite_dates"] = []
-        return result
-    if "date" not in frame.columns or "value" not in frame.columns:
-        result = pd.DataFrame(columns=["date", "value"])
-        result.attrs["nonfinite_dates"] = []
-        return result
 
-    metadata_columns = [
-        column
-        for column in ("release_date", "publication_date", "vintage_date")
-        if column in frame.columns
-    ]
-    result = frame.loc[:, ["date", "value", *metadata_columns]].copy()
-    declared_units = set()
-    if "unit" in frame.columns:
-        declared_units = {
-            str(unit).strip().lower()
-            for unit in frame["unit"].dropna()
-            if str(unit).strip()
-        }
-    result.attrs["declared_units"] = declared_units
-    result["date"] = pd.to_datetime(result["date"], errors="coerce", utc=True).dt.tz_convert(None)
-    for column in metadata_columns:
-        result[column] = pd.to_datetime(result[column], errors="coerce", utc=True).dt.tz_convert(None)
-    availability = pd.Series(pd.NaT, index=result.index, dtype="datetime64[ns]")
-    # A vintage/release date is the conservative date on which this value was
-    # available to an analyst.  Legacy rows have no such metadata and fall
-    # back to their economic observation date for freshness checks.
+def observation_availability(frame: pd.DataFrame) -> pd.Series:
+    """The latest declared release, publication or vintage bounds visibility."""
+    available = None
     for column in ("vintage_date", "publication_date", "release_date"):
-        if column in result.columns:
-            availability = availability.fillna(result[column])
-    result["availability_date"] = availability
+        if column not in frame or frame[column].isna().all():
+            continue
+        dates = _date_column(frame[column])
+        if available is None:
+            available = dates
+        else:
+            available = dates.where(available.isna() | (dates > available), available)
+    return available if available is not None else pd.Series(pd.NaT, index=frame.index)
+
+
+def _prepare_series(frame: Optional[pd.DataFrame], as_of: pd.Timestamp) -> pd.DataFrame:
+    """Keep visible revisions, including older values needed at prior cutoffs."""
+
+    if not isinstance(frame, pd.DataFrame) or not {"date", "value"}.issubset(frame):
+        frame = pd.DataFrame(columns=["date", "value"])
+    metadata = ["release_date", "publication_date", "vintage_date"]
+    result = frame.reindex(columns=["date", "value", *metadata, "unit", "source_url"]).copy()
+    result["date"] = _date_column(result["date"])
+    # Economic date and availability are two different gates. A later
+    # revision, publication or release cannot be used at an earlier cutoff.
+    result["availability_date"] = observation_availability(result)
+    future = (result["date"] > as_of) | (result["availability_date"] > as_of)
+    result.attrs["future_rows_excluded"] = int(future.sum())
+    if future.any() or result["date"].isna().any():
+        result = result.loc[~future & result["date"].notna()].copy()
     result["value"] = pd.to_numeric(result["value"], errors="coerce")
-    finite_values = result["value"].map(
-        lambda value: bool(pd.notna(value)) and math.isfinite(float(value))
+    result = result.sort_values(["date", "availability_date"], na_position="first", kind="stable")
+    result = result.drop_duplicates(["date", "availability_date"], keep="last")
+
+    # Daily fetches can repeat the same vintage for years. Keep the first
+    # capture of each change, including any return to an earlier value.
+    units = result["unit"].astype("string").fillna("")
+    changed = (
+        result["date"].ne(result["date"].shift())
+        | result["value"].ne(result["value"].shift())
+        | units.ne(units.shift(fill_value=""))
     )
-    invalid_mask = result["date"].notna() & ~finite_values
-    nonfinite_dates = result.loc[invalid_mask, "date"].tolist()
-    result = result.loc[~invalid_mask].dropna(subset=["date", "value"])
-    result = result.sort_values("date").drop_duplicates("date", keep="last")
-    result = result.reset_index(drop=True)
-    result.attrs["nonfinite_dates"] = nonfinite_dates
+    result = result.loc[changed].copy()
+    result.attrs["declared_units"] = {
+        str(unit).strip().lower() for unit in result["unit"].dropna().unique() if str(unit).strip()
+    }
+    valid = result["value"].notna() & result["value"].abs().lt(math.inf)
+    result.attrs["nonfinite_dates"] = result.loc[~valid, "date"].tolist()
+    result = result.loc[valid].reset_index(drop=True)
+
+    # FRED graph CSV history initially arrives as one backfill without
+    # publication dates. Keep the initial, economic-date-aligned baseline
+    # distinguishable from point-in-time observations. Never roll subsequent
+    # captures or explicit release dates back into this baseline.
+    result["history_date"] = result["availability_date"].fillna(result["date"])
+    first_capture = result["availability_date"].min()
+    backfill = (
+        result["source_url"].astype("string").str.startswith("https://fred.stlouisfed.org/", na=False)
+        & result["publication_date"].isna() & result["release_date"].isna()
+        & result["availability_date"].eq(first_capture) & (result["date"] < first_capture)
+    )
+    result.loc[backfill, "history_date"] = result.loc[backfill, "date"]
+    result.attrs["unverified_history"] = bool(
+        result.empty or backfill.any() or result["availability_date"].isna().any()
+    )
     return result
+
+
+def _history_audit(frames: Dict[str, pd.DataFrame], required: Iterable[str]) -> Dict[str, Any]:
+    return {
+        "history_vintage_status": (
+            "UNVERIFIED" if any(frames[key].attrs["unverified_history"] for key in required)
+            else "VINTAGE_DATED"
+        ),
+        "future_rows_excluded": {
+            key: frame.attrs["future_rows_excluded"]
+            for key, frame in frames.items() if frame.attrs["future_rows_excluded"]
+        },
+    }
 
 
 def _unit_error(frame: pd.DataFrame, label: str) -> Optional[str]:
@@ -176,10 +218,39 @@ def _has_nonfinite_on_or_before(frame: pd.DataFrame, as_of: pd.Timestamp) -> boo
     return any(pd.Timestamp(date) <= as_of for date in frame.attrs.get("nonfinite_dates", []))
 
 
-def _latest_on_or_before(frame: pd.DataFrame, as_of: pd.Timestamp) -> Optional[pd.Series]:
+class _ObservationIndex:
+    """Index a prepared, date/vintage-sorted series once for repeated joins."""
+
+    def __init__(self, frame: pd.DataFrame):
+        self.dates = frame["date"].tolist()
+        self.history_dates = frame["history_date"].tolist()
+        self.availability = frame["availability_date"].tolist()
+        self.values = frame["value"].tolist()
+
+    def latest(self, target: pd.Timestamp, cutoff: pd.Timestamp) -> Optional[dict]:
+        # Older dates can have newer revisions. Search economic dates first,
+        # then step past revisions unavailable at this particular cutoff.
+        end = bisect_right(self.dates, target)
+        for i in range(end - 1, -1, -1):
+            if self.history_dates[i] <= cutoff:
+                return {
+                    "date": self.dates[i], "value": self.values[i],
+                    "availability_date": self.availability[i],
+                }
+        return None
+
+
+def _latest_on_or_before(
+    frame: pd.DataFrame | _ObservationIndex,
+    as_of: pd.Timestamp,
+    available_by: Optional[pd.Timestamp] = None,
+) -> Optional[pd.Series | dict]:
+    cutoff = as_of if available_by is None else available_by
+    if isinstance(frame, _ObservationIndex):
+        return frame.latest(as_of, cutoff)
     if frame.empty:
         return None
-    eligible = frame.loc[frame["date"] <= as_of]
+    eligible = frame.loc[(frame["date"] <= as_of) & (frame["history_date"] <= cutoff)]
     if eligible.empty:
         return None
     return eligible.iloc[-1]
@@ -192,12 +263,9 @@ def _age_days(observation_date: Optional[pd.Timestamp], as_of: pd.Timestamp) -> 
 
 
 def _row_age_days(row: Optional[pd.Series], as_of: pd.Timestamp) -> Optional[int]:
-    """Return age from source availability, falling back to observation date."""
+    """A new fetch or revision must never reset the age of the economic data."""
     if row is None:
         return None
-    availability = row.get("availability_date")
-    if availability is not None and not pd.isna(availability):
-        return _age_days(pd.Timestamp(availability), as_of)
     return _age_days(pd.Timestamp(row["date"]), as_of)
 
 
@@ -223,32 +291,31 @@ def _row_details(row: Optional[pd.Series], as_of: pd.Timestamp) -> Dict[str, Any
     return {
         "date": date,
         "availability_date": availability,
+        "availability_age_days": _age_days(availability, as_of),
         "age_days": _row_age_days(row, as_of),
         "value": _round(float(row["value"])),
     }
 
 
-def _value_row_at_or_before(frame: pd.DataFrame, target: pd.Timestamp) -> Optional[pd.Series]:
-    return _latest_on_or_before(frame, target)
-
-
 def _core_pce_measurement(
-    core_pce: pd.DataFrame,
+    core_pce: pd.DataFrame | _ObservationIndex,
     target: pd.Timestamp,
 ) -> Optional[Dict[str, Any]]:
     """Return a point-in-time trailing-year PCE inflation measurement."""
 
-    latest = _value_row_at_or_before(core_pce, target)
+    latest = _latest_on_or_before(core_pce, target)
     if latest is None:
         return None
 
     latest_date = pd.Timestamp(latest["date"])
     year_ago_target = (latest_date - pd.DateOffset(years=1)).normalize()
-    same_period = core_pce.loc[core_pce["date"].dt.normalize() == year_ago_target]
-    prior = same_period.iloc[-1] if not same_period.empty else None
-    if prior is None or float(prior["value"]) == 0:
+    prior = _latest_on_or_before(core_pce, year_ago_target, target)
+    if prior is not None and prior["date"].normalize() != year_ago_target:
+        prior = None
+    if prior is None or float(prior["value"]) <= 0 or float(latest["value"]) <= 0:
         return {
             "date": latest_date,
+            "availability_date": latest.get("availability_date"),
             "value": float(latest["value"]),
             "prior_date": None,
             "prior_value": None,
@@ -272,12 +339,23 @@ def _policy_measurement_at(
     rstar: pd.DataFrame,
     target: pd.Timestamp,
 ) -> Optional[Dict[str, Any]]:
-    """Build a historical policy measurement without applying freshness rules."""
+    """Build the historical policy gap with the same observation-age limits."""
 
-    dff_row = _value_row_at_or_before(dff, target)
-    rstar_row = _value_row_at_or_before(rstar, target)
-    pce = _core_pce_measurement(core_pce, target)
+    # An initial historical download can describe the long-run baseline
+    # but cannot establish which revisions were known at a momentum cutoff.
+    def visible(frame: pd.DataFrame) -> pd.DataFrame:
+        return frame.loc[frame["availability_date"].isna() | (frame["availability_date"] <= target)]
+
+    dff_row = _latest_on_or_before(visible(dff), target)
+    rstar_row = _latest_on_or_before(visible(rstar), target)
+    pce = _core_pce_measurement(visible(core_pce), target)
     if dff_row is None or rstar_row is None or pce is None or pce["yoy"] is None:
+        return None
+    if (
+        _row_age_days(dff_row, target) > DFF_MAX_AGE_DAYS
+        or _row_age_days(rstar_row, target) > RSTAR_MAX_AGE_DAYS
+        or _age_days(pce["date"], target) > CORE_PCE_MAX_AGE_DAYS
+    ):
         return None
 
     real_rate = float(dff_row["value"]) - float(pce["yoy"])
@@ -293,8 +371,8 @@ def _policy_measurement_at(
 
 
 def _real_policy_measurement_at(
-    dff: pd.DataFrame,
-    core_pce: pd.DataFrame,
+    dff: _ObservationIndex,
+    core_pce: _ObservationIndex,
     target: pd.Timestamp,
 ) -> Optional[Dict[str, Any]]:
     """Build a historical real-policy-rate measurement.
@@ -304,7 +382,7 @@ def _real_policy_measurement_at(
     historical r-star vintage for every candidate observation.
     """
 
-    dff_row = _value_row_at_or_before(dff, target)
+    dff_row = dff.latest(target, target)
     pce = _core_pce_measurement(core_pce, target)
     if dff_row is None or pce is None or pce["yoy"] is None:
         return None
@@ -336,12 +414,14 @@ def _historical_percentile(
     else:
         candidates = core_pce.loc[
             (core_pce["date"] >= window_start) & (core_pce["date"] <= as_of), "date"
-        ].tolist()
+        ].drop_duplicates().tolist()
 
     historical_rates = []
     historical_dates = []
+    dff_index = _ObservationIndex(dff)
+    pce_index = _ObservationIndex(core_pce)
     for candidate in candidates:
-        measurement = _real_policy_measurement_at(dff, core_pce, pd.Timestamp(candidate))
+        measurement = _real_policy_measurement_at(dff_index, pce_index, pd.Timestamp(candidate))
         if measurement is None:
             continue
         measurement_date = measurement["date"].normalize()
@@ -385,11 +465,11 @@ def _momentum(
     core_pce: pd.DataFrame,
     rstar: pd.DataFrame,
     as_of: pd.Timestamp,
-) -> tuple[Optional[str], Optional[float], Optional[pd.Timestamp]]:
+) -> tuple[Optional[str], Optional[float], Optional[pd.Timestamp], Optional[float]]:
     target = as_of - pd.Timedelta(days=horizon_days)
     prior = _policy_measurement_at(dff, core_pce, rstar, target)
     if prior is None:
-        return None, None, None
+        return None, None, None, None
     delta = float(current_gap) - float(prior["policy_gap"])
     label = classify_delta(
         delta,
@@ -398,7 +478,7 @@ def _momentum(
         stable_label="STABLE",
         threshold=POLICY_MOMENTUM_THRESHOLD_PP,
     )
-    return label, _round(delta), pd.Timestamp(prior["date"])
+    return label, _round(delta), pd.Timestamp(prior["date"]), _round(prior["policy_gap"])
 
 
 def _empty_policy_result(as_of: pd.Timestamp) -> Dict[str, Any]:
@@ -440,9 +520,11 @@ def _empty_policy_result(as_of: pd.Timestamp) -> Dict[str, Any]:
         "momentum_30d": None,
         "momentum_30d_value": None,
         "momentum_30d_date": None,
+        "momentum_30d_prior_value": None,
         "momentum_90d": None,
         "momentum_90d_value": None,
         "momentum_90d_date": None,
+        "momentum_90d_prior_value": None,
         "dates": {},
         "ages": {},
         "values": {},
@@ -465,10 +547,12 @@ def classify_policy_level(
     """
 
     as_of = _timestamp(as_of)
-    dff_frame = _prepare_series(dff)
-    pce_frame = _prepare_series(core_pce)
-    rstar_frame = _prepare_series(rstar)
+    dff_frame = _prepare_series(dff, as_of)
+    pce_frame = _prepare_series(core_pce, as_of)
+    rstar_frame = _prepare_series(rstar, as_of)
     result = _empty_policy_result(as_of)
+    frames = {"dff": dff_frame, "core_pce": pce_frame, "rstar": rstar_frame}
+    result.update(_history_audit(frames, frames))
 
     dff_row = _latest_on_or_before(dff_frame, as_of)
     pce_measurement = _core_pce_measurement(pce_frame, as_of)
@@ -613,12 +697,13 @@ def classify_policy_level(
         reasons.append(history_reason)
 
     for horizon_days, label in ((30, "30d"), (90, "90d")):
-        momentum_label, momentum_value, momentum_date = _momentum(
+        momentum_label, momentum_value, momentum_date, prior_value = _momentum(
             policy_gap, horizon_days, dff_frame, pce_frame, rstar_frame, as_of
         )
         result[f"momentum_{label}"] = momentum_label
         result[f"momentum_{label}_value"] = momentum_value
         result[f"momentum_{label}_date"] = momentum_date
+        result[f"momentum_{label}_prior_value"] = prior_value
         if momentum_label is None:
             reasons.append(f"Policy {horizon_days}-day momentum unavailable: no complete historical measurement")
 
@@ -662,10 +747,10 @@ def classify_liquidity_percentile(rank: float) -> str:
 def _liquidity_weekly_dates(
     fed_assets: pd.DataFrame,
     as_of: pd.Timestamp,
-) -> list[pd.Timestamp]:
-    """Select one backward-looking Fed-assets observation per seven-day bin."""
+) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Return weekly Fed-assets observation dates and their first publication."""
 
-    eligible = fed_assets.loc[fed_assets["date"] <= as_of].copy()
+    eligible = fed_assets.loc[fed_assets["date"] <= as_of].drop_duplicates("date").copy()
     if eligible.empty:
         return []
 
@@ -678,7 +763,10 @@ def _liquidity_weekly_dates(
         .tail(1)
         .sort_values("date")
     )
-    return [pd.Timestamp(date) for date in selected["date"].tolist()]
+    return [
+        (row.date, max(row.date, row.history_date))
+        for row in selected.itertuples()
+    ]
 
 
 def _aligned_liquidity_rows(
@@ -691,18 +779,30 @@ def _aligned_liquidity_rows(
     """Join liquidity inputs at weekly Fed-assets dates without look-ahead."""
 
     source_specs = (
-        ("fed_assets", fed_assets, FED_ASSETS_MAX_AGE_DAYS),
-        ("tga", tga, TGA_MAX_AGE_DAYS),
-        ("rrp", rrp, RRP_MAX_AGE_DAYS),
-        ("nominal_gdp", nominal_gdp, NOMINAL_GDP_MAX_AGE_DAYS),
+        ("fed_assets", _ObservationIndex(fed_assets), FED_ASSETS_MAX_AGE_DAYS),
+        ("tga", _ObservationIndex(tga), TGA_MAX_AGE_DAYS),
+        ("rrp", _ObservationIndex(rrp), RRP_MAX_AGE_DAYS),
+        ("nominal_gdp", _ObservationIndex(nominal_gdp), NOMINAL_GDP_MAX_AGE_DAYS),
     )
     aligned: list[Dict[str, Any]] = []
-    for weekly_date in _liquidity_weekly_dates(fed_assets, as_of):
-        rows: Dict[str, pd.Series] = {}
+    anchors = _liquidity_weekly_dates(fed_assets, as_of)
+    for weekly_date, released in anchors:
+        current_week = weekly_date == anchors[-1][0]
+        rows: Dict[str, dict] = {}
         valid = True
-        for name, frame, max_age in source_specs:
-            row = _latest_on_or_before(frame, weekly_date)
+        for name, index, max_age in source_specs:
+            # H.4.1 publishes the weekly assets and TGA after their economic
+            # date. Keep those values together. Earlier GDP releases can be
+            # carried forward, but never import a GDP revision from later
+            # than this weekly date.
+            cutoff = as_of if current_week else released
+            if name == "nominal_gdp":
+                cutoff = weekly_date
+            row = index.latest(weekly_date, cutoff)
             if row is None or _age_days(pd.Timestamp(row["date"]), weekly_date) > max_age:
+                valid = False
+                break
+            if current_week and row["availability_date"] > cutoff:
                 valid = False
                 break
             rows[name] = row
@@ -724,6 +824,10 @@ def _aligned_liquidity_rows(
         aligned.append(
             {
                 "date": pd.Timestamp(weekly_date),
+                "available_at": max(
+                    [released] + [row["availability_date"] for row in rows.values()
+                                  if pd.notna(row["availability_date"])]
+                ),
                 "fed_assets_millions": fed_assets_millions,
                 "fed_assets_date": pd.Timestamp(rows["fed_assets"]["date"]),
                 "tga_millions": tga_millions,
@@ -750,12 +854,18 @@ def _liquidity_money_market_means(
     lookups = []
     for frame in (effr, iorb, sofr):
         eligible = frame.loc[frame["date"] <= as_of]
-        lookups.append({pd.Timestamp(row["date"]): float(row["value"]) for _, row in eligible.iterrows()})
+        lookups.append(dict(zip(eligible["date"], eligible["value"])))
     common_dates = set(lookups[0]).intersection(lookups[1], lookups[2])
     common_dates = sorted(date for date in common_dates if pd.Timestamp(date).weekday() < 5)
     selected_dates = common_dates[-5:]
     if len(selected_dates) < 5:
         return None, None, selected_dates
+    # Fresh standalone inputs can have disjoint calendars. Do not report a
+    # historical common window as current funding pressure in that case.
+    if _age_days(selected_dates[-1], as_of) > min(
+        EFFR_MAX_AGE_DAYS, IORB_MAX_AGE_DAYS, SOFR_MAX_AGE_DAYS
+    ):
+        return None, None, []
 
     effr_iorb = [100.0 * (lookups[0][date] - lookups[1][date]) for date in selected_dates]
     sofr_iorb = [100.0 * (lookups[2][date] - lookups[1][date]) for date in selected_dates]
@@ -790,9 +900,11 @@ def _empty_liquidity_result(as_of: pd.Timestamp) -> Dict[str, Any]:
         "momentum_30d": None,
         "momentum_30d_value": None,
         "momentum_30d_date": None,
+        "momentum_30d_prior_value": None,
         "momentum_90d": None,
         "momentum_90d_value": None,
         "momentum_90d_date": None,
+        "momentum_90d_prior_value": None,
         "effr_iorb_spread_bp": None,
         "sofr_iorb_spread_bp": None,
         "effr_iorb_pressure": None,
@@ -865,15 +977,16 @@ def classify_liquidity_level(
 
     as_of = _timestamp(as_of)
     frames = {
-        "fed_assets": _prepare_series(fed_assets),
-        "tga": _prepare_series(tga),
-        "rrp": _prepare_series(rrp),
-        "nominal_gdp": _prepare_series(nominal_gdp),
-        "effr": _prepare_series(effr),
-        "iorb": _prepare_series(iorb),
-        "sofr": _prepare_series(sofr),
+        "fed_assets": _prepare_series(fed_assets, as_of),
+        "tga": _prepare_series(tga, as_of),
+        "rrp": _prepare_series(rrp, as_of),
+        "nominal_gdp": _prepare_series(nominal_gdp, as_of),
+        "effr": _prepare_series(effr, as_of),
+        "iorb": _prepare_series(iorb, as_of),
+        "sofr": _prepare_series(sofr, as_of),
     }
     result = _empty_liquidity_result(as_of)
+    result.update(_history_audit(frames, ("fed_assets", "tga", "rrp", "nominal_gdp")))
     reasons: list[str] = []
 
     source_specs = (
@@ -1030,14 +1143,15 @@ def classify_liquidity_level(
 
     # Independent momentum overlays use the nearest aligned observation on or
     # before each target date.
-    if current_record is not None:
+    if current_record is not None and required_ok:
         for horizon_days, label in ((30, "30d"), (90, "90d")):
             target = as_of - pd.Timedelta(days=horizon_days)
             prior = next(
                 (
                     row
                     for row in reversed(aligned)
-                    if row["date"] <= target
+                    if row["date"] <= target and row["available_at"] <= target
+                    and _age_days(row["date"], target) <= FED_ASSETS_MAX_AGE_DAYS
                 ),
                 None,
             )
@@ -1058,6 +1172,7 @@ def classify_liquidity_level(
             )
             result[f"momentum_{label}_value"] = _round(delta)
             result[f"momentum_{label}_date"] = prior["date"]
+            result[f"momentum_{label}_prior_value"] = _round(prior["normalized_liquidity_pct_gdp"])
 
     # Current money-market observations are corroborating inputs.  They can
     # lower confidence or withhold the state, but never rewrite the history-
@@ -1081,7 +1196,11 @@ def classify_liquidity_level(
             result["dates"][key] = detail["date"]
             result["ages"][key] = detail["age_days"]
             result["values"][key] = detail["value"]
-        if _has_nonfinite_on_or_before(frame, as_of):
+        unit_reason = _unit_error(frame, label)
+        if unit_reason:
+            corroboration_ok = False
+            reasons.append(unit_reason)
+        elif _has_nonfinite_on_or_before(frame, as_of):
             corroboration_ok = False
             reasons.append(f"{label} contains a non-finite input value")
         elif row is None:
@@ -1097,8 +1216,9 @@ def classify_liquidity_level(
     effr_iorb_bp, sofr_iorb_bp, corroboration_dates = _liquidity_money_market_means(
         frames["effr"], frames["iorb"], frames["sofr"], as_of
     )
-    result["effr_iorb_spread_bp"] = _round(effr_iorb_bp)
-    result["sofr_iorb_spread_bp"] = _round(sofr_iorb_bp)
+    if corroboration_ok:
+        result["effr_iorb_spread_bp"] = _round(effr_iorb_bp)
+        result["sofr_iorb_spread_bp"] = _round(sofr_iorb_bp)
     result["corroboration_dates"] = corroboration_dates
     if effr_iorb_bp is None or sofr_iorb_bp is None:
         corroboration_ok = False
@@ -1161,5 +1281,6 @@ __all__ = [
     "classify_liquidity_percentile",
     "classify_policy_gap",
     "classify_policy_level",
+    "observation_availability",
     "reserve_liquidity_billions",
 ]

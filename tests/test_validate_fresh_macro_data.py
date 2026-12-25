@@ -123,18 +123,20 @@ class TestFreshMacroDataValidator(unittest.TestCase):
 
         assert any("nominal_gdp" in error and "scale" in error for error in errors)
 
-    def test_requires_core_pce_rstar_nominal_gdp_and_daily_corroboration(self):
+    def test_requires_core_inputs_and_warns_for_missing_corroboration(self):
         today = date(2026, 7, 27)
         observations = self.tmp_path / "observations.csv"
         _write_observations(observations, today)
 
-        errors = validate_observations(observations, today=today)
+        warnings = []
+        errors = validate_observations(observations, today=today, warnings=warnings)
 
         assert any("core_pce" in error for error in errors)
         assert any("rstar" in error for error in errors)
         assert any("nominal_gdp" in error for error in errors)
-        assert any("iorb" in error for error in errors)
-        assert any("sofr" in error for error in errors)
+        assert any("iorb" in warning for warning in warnings)
+        assert any("sofr" in warning for warning in warnings)
+        assert all("sofr" not in error for error in errors)
 
     def test_checks_source_health_when_a_health_file_is_supplied(self):
         today = date(2026, 7, 27)
@@ -165,23 +167,58 @@ class TestFreshMacroDataValidator(unittest.TestCase):
 
         assert any("source health" in error for error in errors)
 
-    def test_accepts_administered_rate_up_to_four_days_in_future(self):
+    def test_future_administered_rate_cannot_mask_stale_data(self):
         today = date(2026, 8, 16)
         observations = self.tmp_path / "observations.csv"
         _write_complete_observations(observations, today, {"iorb": today + timedelta(days=3)})
 
-        errors = validate_observations(observations, today=today)
+        warnings = []
+        errors = validate_observations(observations, today=today, warnings=warnings)
 
-        self.assertFalse(any("iorb" in error and "future" in error for error in errors))
+        self.assertEqual(errors, [])
+        self.assertTrue(any("iorb" in warning and "stale" in warning for warning in warnings))
+        self.assertTrue(any("iorb" in warning and "future" in warning for warning in warnings))
 
-    def test_rejects_truly_future_observation(self):
+    def test_future_core_observation_cannot_mask_stale_data(self):
         today = date(2026, 8, 16)
         observations = self.tmp_path / "observations.csv"
-        _write_complete_observations(observations, today, {"iorb": today + timedelta(days=10)})
+        _write_complete_observations(observations, today, {"dff": today + timedelta(days=1)})
 
         errors = validate_observations(observations, today=today)
 
-        self.assertTrue(any("iorb" in error and "future" in error for error in errors))
+        self.assertTrue(any("dff" in error and "stale" in error for error in errors))
+
+    def test_later_vintage_and_wrong_units_do_not_poison_prior_valid_rows(self):
+        today = date(2026, 8, 16)
+        observations = self.tmp_path / "observations.csv"
+        _write_complete_observations(observations, today)
+        series = pd.read_csv(observations)
+        series["vintage_date"] = str(today)
+        later = series.loc[series["indicator_key"] == "nominal_gdp"].assign(
+            unit="millions", value=30_000_000, publication_date=str(today + timedelta(days=1))
+        )
+        pd.concat([series, later]).to_csv(observations, index=False)
+        self.assertEqual(validate_observations(observations, today=today), [])
+
+    def test_missing_corroboration_never_blocks_healthy_core_sources(self):
+        today = date(2026, 8, 16)
+        observations = self.tmp_path / "observations.csv"
+        health = self.tmp_path / "health.csv"
+        _write_complete_observations(observations, today)
+        series = pd.read_csv(observations)
+        series = series.loc[~series["indicator_key"].isin(["sofr", "effr", "iorb"])]
+        series.to_csv(observations, index=False)
+        pd.DataFrame({
+            "fetch_key": series["indicator_key"].unique(),
+            "status": "CURRENT",
+            "is_stale": False,
+        }).to_csv(health, index=False)
+        warnings = []
+        errors = validate_observations(
+            observations, today=today, source_health_path=health, warnings=warnings
+        )
+        self.assertEqual(errors, [])
+        self.assertTrue(any("effr" in warning and "source health" in warning for warning in warnings))
 
     def test_rejects_stale_quarterly_and_monthly_series(self):
         today = date(2026, 8, 16)

@@ -1,12 +1,20 @@
-# Macro Economic Analysis & Data Capture System
+# MacroSignal
 
 This repository contains an automated framework designed to track, analyze, and report on macro-economic indicators (via FRED), market prices (via Yahoo Finance), and market sentiment. It synthesizes this data into a comprehensive snapshot of the liquidity, yield curve, and credit regimes, generating daily Markdown reports and a terminal dashboard.
 
 > Deterministic outputs are research heuristics, not trade instructions or a validated strategy. WATCH and AVOID indicate research priority only.
 
+## Website and publishing
+
+[MacroSignal](https://macro-analysis.bronson113.org/) serves the daily dashboard, interactive market charts, news, company and sector research, dated reports and source checks. The [web setup](web/README.md) covers local development and Chromium tests.
+
+The weekday GitHub Action runs at 10:30 UTC. Manual runs use the same validation. Code and editorial pushes build the static site from the last published ledgers without re-running the scraper. The existing external ChatGPT Work task reads the [morning instructions](docs/chatgpt_coworker_morning_prompt.md) and the [Defiant Gatekeeper skill](.agents/skills/defiant-gatekeeper-macro-news-analysis/SKILL.md). Its dated Markdown update triggers the website workflow. See the [evidence workflow](docs/evidence-workflow.md) for release timing and known limitations.
+
+For a local capture, run `python main.py run`, `python validate_fresh_macro_data.py` and `bash update_web_data.sh` in order. These commands update local ledgers and reports. Previewing the website needs none of those writes. Run the Python regression suite with `python -m pytest tests` after installing pytest.
+
 ## Setup
 
-1. Ensure you have Python 3.8+ installed.
+1. Use Python 3.12 and Node 24 to match the publishing workflow.
 2. Install the required dependencies:
    ```bash
    pip install -r requirements.txt

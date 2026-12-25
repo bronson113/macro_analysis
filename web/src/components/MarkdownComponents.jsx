@@ -10,6 +10,9 @@ const MarkdownHeading = ({ children, node: _node, sourceLevel, ...props }) => {
 };
 
 const markdownComponents = {
+  img: ({ alt }) => alt || null,
+  a: ({ href, children }) => /^https?:\/\//i.test(href)
+    ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>,
   h1: props => <MarkdownHeading {...props} sourceLevel={1} />,
   h2: props => <MarkdownHeading {...props} sourceLevel={2} />,
   h3: props => <MarkdownHeading {...props} sourceLevel={3} />,
@@ -20,7 +23,7 @@ const markdownComponents = {
 };
 
 const MarkdownContent = ({ content }) => (
-  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+  <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={markdownComponents}>
     {content}
   </ReactMarkdown>
 );
