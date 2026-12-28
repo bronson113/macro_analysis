@@ -1,6 +1,6 @@
-# Weekly Macro Digest (Dec 22 – Dec 25, 2026)
+# Weekly Macro Digest (Dec 28 – Dec 28, 2026)
 
-*Defiant Gatekeeper · 4 captured dates through 2026-12-25*
+*Defiant Gatekeeper · 1 captured dates through 2026-12-28*
 
 > Deterministic outputs are research heuristics, not trade instructions or a validated strategy. WATCH and AVOID indicate research priority only.
 
@@ -40,8 +40,8 @@ Changes use the last reading on or before each calendar cutoff. They do not chan
 
 | Measure | Window | Direction | Change | Prior date | Prior value |
 | :--- | ---: | :--- | ---: | :--- | ---: |
-| Policy gap | 30d | EASING | -0.117 pp | 2026-11-20 | -0.250 pp |
-| Policy gap | 90d | TIGHTENING | +0.106 pp | 2026-09-24 | -0.473 pp |
+| Policy gap | 30d | UNAVAILABLE | UNAVAILABLE | N/A | UNAVAILABLE |
+| Policy gap | 90d | TIGHTENING | +0.106 pp | 2026-09-25 | -0.473 pp |
 | Reserve liquidity / GDP | 30d | DETERIORATING | -0.126 pp of GDP | 2026-11-18 | 17.718% of GDP |
 | Reserve liquidity / GDP | 90d | DETERIORATING | -0.261 pp of GDP | 2026-09-23 | 17.854% of GDP |
 
@@ -66,46 +66,47 @@ The policy gap is within the neutral band. Both levels must be outside their neu
 
 ## Data Quality
 
-**PARTIAL** · Policy OK · Liquidity PARTIAL
+**PARTIAL** · Policy PARTIAL · Liquidity PARTIAL
 
 - Policy is neutral inside the neutral band
+- Policy 30-day momentum unavailable: no complete historical measurement
 - EFFR-IORB spread flags reserve pressure
-- **Input ages** · DFF 3d, core PCE 54d, r-star 177d, Fed assets 9d, TGA 9d, aligned ON RRP 9d, nominal GDP 177d, EFFR 3d, IORB 0d, SOFR 2d
+- **Input ages** · DFF 6d, core PCE 57d, r-star 180d, Fed assets 12d, TGA 12d, aligned ON RRP 12d, nominal GDP 180d, EFFR 6d, IORB 0d, SOFR 4d
 - **Five-day funding averages** (2026-12-16 to 2026-12-22) · EFFR − IORB -1.0 bp · SOFR − IORB +2.4 bp
-- Liquidity excluded future observations for iorb (6).
 - Original release vintages are unverified for policy and liquidity. Historical comparisons may include revisions.
 - **shiller_pe** STALE · Multpl · last observation 2026-11-23 · network
+- **google_news:federal_reserve_liquidity** ERROR · Google News · last observation N/A · unknown
 
 ## 1. Active Macro Situation (Weekly Review)
 
-The quadrant was unchanged across captured dates.
+Too few classified dates to assess stability.
 
-**Situation by date** · 2026-12-22 · 0 → 2026-12-23 · 0 → 2026-12-24 · 0 → 2026-12-25 · 0
+**Situation by date** · 2026-12-28 · 0
 
 ## 2. Weekly Indicator Movements
 
 Changes compare the first and last captured readings. A single observation cannot establish a change. Shiller P/E is omitted because historical snapshots cannot confirm its freshness.
 
-| Indicator | 2026-12-22 | 2026-12-25 | Change |
+| Indicator | 2026-12-28 | 2026-12-28 | Change |
 | :--- | ---: | ---: | ---: |
-| Reserve Liquidity Proxy | $5,824.98B | $5,824.43B | $-0.55B |
-| Fed assets | $6,749.68B | $6,749.68B | $+0.00B |
-| Treasury General Account | $924.40B | $924.40B | $+0.00B |
-| Overnight reverse repos | $0.30B | $0.85B | $+0.55B |
-| 10Y Treasury yield | 4.98% | 5.02% | +4.00 bp |
-| 2Y Treasury yield | 4.81% | 4.85% | +4.00 bp |
-| 10Y − 2Y spread | 0.16 pp | 0.19 pp | +3.00 bp |
-| 10Y real yield proxy | 2.83% | 2.85% | +2.00 bp |
-| High yield OAS | 3.57% | 3.55% | -2.00 bp |
-| AAA US corporate OAS | 0.47% | 0.47% | +0.00 bp |
-| Chicago Fed ANFCI | N/A | -0.44 | N/A |
-| S&P 500 | 7,285.38 | 7,430.93 | +2.00% |
-| VIX | 18.02 | 14.82 | -3.20 |
-| US Dollar Index | 106.16 | 106.06 | -0.09% |
-| WTI crude | $84.34 | $80.93 | -4.04% |
-| Gold | $3,607.30 | $3,646.70 | +1.09% |
-| Copper | $5.39 | $5.45 | +1.23% |
-| CNN Fear & Greed | 42.66 | 54.29 | +11.63 |
+| Reserve Liquidity Proxy | $5,824.43B | $5,824.43B | N/A |
+| Fed assets | $6,749.68B | $6,749.68B | N/A |
+| Treasury General Account | $924.40B | $924.40B | N/A |
+| Overnight reverse repos | $0.85B | $0.85B | N/A |
+| 10Y Treasury yield | 5.02% | 5.02% | N/A |
+| 2Y Treasury yield | 4.85% | 4.85% | N/A |
+| 10Y − 2Y spread | 0.19 pp | 0.19 pp | N/A |
+| 10Y real yield proxy | 2.85% | 2.85% | N/A |
+| High yield OAS | 3.53% | 3.53% | N/A |
+| AAA US corporate OAS | 0.46% | 0.46% | N/A |
+| Chicago Fed ANFCI | N/A | N/A | N/A |
+| S&P 500 | 7,418.98 | 7,418.98 | N/A |
+| VIX | 15.65 | 15.65 | N/A |
+| US Dollar Index | 106.43 | 106.43 | N/A |
+| WTI crude | $80.14 | $80.14 | N/A |
+| Gold | $3,606.20 | $3,606.20 | N/A |
+| Copper | $5.48 | $5.48 | N/A |
+| CNN Fear & Greed | 52.66 | 52.66 | N/A |
 
 ## 3. Reserve Liquidity Proxy Flow
 
@@ -115,14 +116,14 @@ The dollar proxy subtracts the Treasury account and overnight reverse repos from
 
 These headlines provide context only.
 
-- 2026-12-25 · Bureau of Economic Analysis · Personal Income and Outlays, November 2026
-- 2026-12-25 · Bureau of Economic Analysis · GDP, (Third Estimate), Industries, Corporate Profits, State GDP, and State Personal Income, 3rd Quarter 2026
-- 2026-12-25 · Forex.com · Gold forecast ahead of FOMC as year-end seasonality kicks in - Forex.com
-- 2026-12-25 · WSJ · Bank Indonesia Tightens Again as Fed Rates, Dollar Pressure Rupiah - WSJ
-- 2026-12-25 · CNBC · AI-driven inflation, Fed policy are key 2027 wild cards: Fort Washington Investment Advisors' Carter - CNBC
-- 2026-12-25 · bfsi.economictimes.indiatimes.com · Rupee ends little changed, focus turns to Fed policy decision - bfsi.economictimes.indiatimes.com
-- 2026-12-25 · Reuters · Gasoline tempers monthly US PCE inflation, but price pressures remain elevated - Reuters
-- 2026-12-25 · Eye On Housing · Core PCE Inflation Accelerates to Three-Year High - Eye On Housing
+- 2026-12-28 · Howl.Link · Why The Federal Reserve Cannot Tame US Inflation - TalkMarkets - Howl.Link
+- 2026-12-28 · شفق نيوز · Shafaq News..Gold drops 1% on sticky US inflation bets - شفق نيوز
+- 2026-12-28 · WEEX · US PCE Inflation Hits 3.8%: What Happens to Bitcoin and the Fed in 2027? - WEEX
+- 2026-12-28 · immigration-analytics.com · Core PCE Inflation Rises to 3.4% in November, a Three-Year High - immigration-analytics.com
+- 2026-12-28 · Antigua News · US jobless claims will test the case for a January Fed rate rise - Antigua News
+- 2026-12-28 · TradingView · Bitcoin Market Outlook: Five Key Events to Watch in the Final Week of 2026 - TradingView
+- 2026-12-28 · New Hampshire Union Leader · The ‘low hire, low fire’ job market takes its toll on young people - New Hampshire Union Leader
+- 2026-12-28 · Substack · WuBlockchain Weekly Outlook | Fed Minutes Reveal Rate-Hike Debate as Year-End Treasury Auctions Test Demand - Substack
 
 ## 5. Forward Outlook
 
