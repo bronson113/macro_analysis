@@ -1,4 +1,4 @@
-# Daily Macro Evidence Report (2026-12-28)
+# Daily Macro Evidence Report (2026-12-29)
 
 *Defiant Gatekeeper · 3–12 month research horizon*
 
@@ -14,7 +14,7 @@ The effective fed funds rate less core PCE inflation gives a real policy rate of
 
 | Policy input | Value | Observation |
 | :--- | ---: | :--- |
-| Effective fed funds (DFF) | 4.140% | 2026-12-22 |
+| Effective fed funds (DFF) | 4.140% | 2026-12-25 |
 | Core PCE, year over year | 3.413% | 2026-11-01 |
 | Neutral real rate (HLW r-star) | +1.094% | 2026-07-01 |
 
@@ -22,18 +22,18 @@ Historical real-rate percentile 66.7 · 2017-09-01 to 2026-10-28 · 111 readings
 
 ### Reserve Liquidity Level · SCARCE
 
-The aligned weekly proxy is **$5,815.409B** or **17.592% of GDP** · percentile **11.9**.
+The aligned weekly proxy is **$5,884.123B** or **17.794% of GDP** · percentile **15.4**.
 
 | Liquidity input | Value | Observation |
 | :--- | ---: | :--- |
-| Fed assets | $6,749.679B | 2026-12-16 |
-| Less Treasury General Account | $924.399B | 2026-12-16 |
-| Less overnight reverse repos | $9.871B | 2026-12-16 |
-| Nominal GDP | $33,056.203B | 2026-07-01 |
+| Fed assets | $6,758.063B | 2026-12-23 |
+| Less Treasury General Account | $872.525B | 2026-12-23 |
+| Less overnight reverse repos | $1.415B | 2026-12-23 |
+| Nominal GDP | $33,067.806B | 2026-07-01 |
 
 P40 **20.039%** · Median **20.721%** · P60 **21.379%** of GDP. Liquidity is scarce at or below P40 and abundant at or above P60.
 
-Weekly sample · 2016-12-28 to 2026-12-09 · 520 readings.
+Weekly sample · 2017-01-04 to 2026-12-16 · 520 readings.
 
 ## Momentum
 
@@ -42,9 +42,9 @@ Changes use the last reading on or before each calendar cutoff. They do not chan
 | Measure | Window | Direction | Change | Prior date | Prior value |
 | :--- | ---: | :--- | ---: | :--- | ---: |
 | Policy gap | 30d | UNAVAILABLE | UNAVAILABLE | N/A | UNAVAILABLE |
-| Policy gap | 90d | TIGHTENING | +0.106 pp | 2026-09-25 | -0.473 pp |
-| Reserve liquidity / GDP | 30d | DETERIORATING | -0.126 pp of GDP | 2026-11-18 | 17.718% of GDP |
-| Reserve liquidity / GDP | 90d | DETERIORATING | -0.261 pp of GDP | 2026-09-23 | 17.854% of GDP |
+| Policy gap | 90d | EASING | -0.231 pp | 2026-09-28 | -0.136 pp |
+| Reserve liquidity / GDP | 30d | IMPROVING | +0.076 pp of GDP | 2026-11-18 | 17.718% of GDP |
+| Reserve liquidity / GDP | 90d | DETERIORATING | -0.059 pp of GDP | 2026-09-23 | 17.854% of GDP |
 
 ## Market Consensus
 
@@ -72,11 +72,10 @@ The policy gap is within the neutral band. Both levels must be outside their neu
 - Policy is neutral inside the neutral band
 - Policy 30-day momentum unavailable: no complete historical measurement
 - EFFR-IORB spread flags reserve pressure
-- **Input ages** · DFF 6d, core PCE 57d, r-star 180d, Fed assets 12d, TGA 12d, aligned ON RRP 12d, nominal GDP 180d, EFFR 6d, IORB 0d, SOFR 4d
-- **Five-day funding averages** (2026-12-16 to 2026-12-22) · EFFR − IORB -1.0 bp · SOFR − IORB +2.4 bp
+- **Input ages** · DFF 4d, core PCE 58d, r-star 181d, Fed assets 6d, TGA 6d, aligned ON RRP 6d, nominal GDP 181d, EFFR 4d, IORB 0d, SOFR 1d
+- **Five-day funding averages** (2026-12-18 to 2026-12-24) · EFFR − IORB -1.0 bp · SOFR − IORB +3.6 bp
 - Original release vintages are unverified for policy and liquidity. Historical comparisons may include revisions.
 - **shiller_pe** STALE · Multpl · last observation 2026-11-23 · network
-- **google_news:federal_reserve_liquidity** ERROR · Google News · last observation N/A · unknown
 
 ## Notable Summary
 
@@ -99,9 +98,9 @@ This dollar estimate uses the latest available date for each component. Changes 
 
 | Component | Billions of USD | Observation |
 | :--- | ---: | :--- |
-| **Reserve Liquidity Proxy** | **$5,824.43 B** | 30-day change from the Fed assets reference date -22.12 B |
-| Fed total assets | $6,749.68 B | 2026-12-16 |
-| Treasury General Account | $924.40 B | 2026-12-16 |
+| **Reserve Liquidity Proxy** | **$5,884.69 B** | 30-day change from the Fed assets reference date +35.90 B |
+| Fed total assets | $6,758.06 B | 2026-12-23 |
+| Treasury General Account | $872.52 B | 2026-12-23 |
 | Overnight reverse repos | $0.85 B | 2026-12-28 |
 
 ## 3. Yield Curve & Interest Rates
@@ -110,18 +109,18 @@ This dollar estimate uses the latest available date for each component. Changes 
 | :--- | ---: | :--- |
 | Nominal policy rate | 4.14% | dff |
 | Nominal rate change over 30 days | +0.26 pp | Separate from the real policy gap |
-| 10Y real yield proxy | +2.85% | 10Y Treasury minus 10Y breakeven |
-| 10Y Treasury yield | 5.02% | 2026-12-22 |
-| 2Y Treasury yield | 4.85% | 2026-12-22 |
+| 10Y real yield proxy | +2.87% | 10Y Treasury minus 10Y breakeven |
+| 10Y Treasury yield | 5.04% | 2026-12-24 |
+| 2Y Treasury yield | 4.85% | 2026-12-24 |
 | 10Y − 2Y spread | +0.19 pp | Flat / Re-steepening (Un-inversion) |
-| 10Y − 3M spread | +0.58 pp | 2026-12-24 |
+| 10Y − 3M spread | +0.54 pp | 2026-12-28 |
 
 ## 4. Credit Markets & Risk Appetite
 
 | Metric | Level | Observation |
 | :--- | ---: | :--- |
-| [ICE BofA US High Yield OAS](https://fred.stlouisfed.org/series/BAMLH0A0HYM2) | 3.53% | 2026-12-24 |
-| [ICE BofA AAA US Corporate OAS](https://fred.stlouisfed.org/series/BAMLC0A1CAAA) | 0.46% | 2026-12-24 |
+| [ICE BofA US High Yield OAS](https://fred.stlouisfed.org/series/BAMLH0A0HYM2) | 3.52% | 2026-12-28 |
+| [ICE BofA AAA US Corporate OAS](https://fred.stlouisfed.org/series/BAMLC0A1CAAA) | 0.46% | 2026-12-28 |
 | [Chicago Fed Adjusted National Financial Conditions Index](https://fred.stlouisfed.org/series/ANFCI) | -0.44 | 2026-12-18 |
 
 A widening high-yield spread can flag credit stress. AAA covers only the highest-rated segment of investment grade. A positive adjusted index indicates tighter conditions than economic activity and inflation would suggest.
@@ -138,15 +137,16 @@ No meaningful sector differentiation from current evidence.
 
 ## 6. Constituent Evidence Assessments
 
-Showing 5 of 72 companies with a distinct research posture. A discount to a historical peer relationship alone cannot establish a current discount to peers. Review earnings, leverage and structural risks separately.
+Showing 6 of 72 companies with a distinct research posture. A discount to a historical peer relationship alone cannot establish a current discount to peers. Review earnings, leverage and structural risks separately.
 
 | Ticker | Peer Cohort | Relative Valuation Status | Research Posture | Evidence | Missing Evidence |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `NVDA` | Fabless Accelerators | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.63x) is 26.2% below its historical median (0.85x) across 60+ observations. The 26.2% relative discount meets the 20.0% WATCH threshold. Current EVE cohort-relative ratio (0.46x) is 34.9% below its historical median (0.70x) across 60+ observations. The 34.9% relative discount meets the 20.0% WATCH threshold. | — |
-| `CAT` | Industrial Machinery | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.75x) is 17.5% below its historical median (0.91x) across 60+ observations. The 17.5% relative discount does not meet the 20.0% WATCH threshold; posture remains NEUTRAL. Current EVE cohort-relative ratio (0.70x) is 21.4% below its historical median (0.90x) across 60+ observations. The 21.4% relative discount meets the 20.0% WATCH threshold. | — |
-| `CI` | Managed Care | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.57x) is 9.9% below its historical median (0.63x) across 60+ observations. The 9.9% relative discount does not meet the 20.0% WATCH threshold; posture remains NEUTRAL. Current EVE cohort-relative ratio (0.67x) is 20.7% below its historical median (0.84x) across 60+ observations. The 20.7% relative discount meets the 20.0% WATCH threshold. | — |
-| `CVS` | Managed Care | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.66x) is 9.9% below its historical median (0.73x) across 60+ observations. The 9.9% relative discount does not meet the 20.0% WATCH threshold; posture remains NEUTRAL. Current EVE cohort-relative ratio (0.88x) is 23.3% below its historical median (1.15x) across 60+ observations. The 23.3% relative discount meets the 20.0% WATCH threshold. | — |
-| `NKE` | Retail & Consumer | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (1.24x) is 23.9% below its historical median (1.63x) across 60+ observations. The 23.9% relative discount meets the 20.0% WATCH threshold. Current EVE cohort-relative ratio (0.68x) is 28.2% below its historical median (0.94x) across 60+ observations. The 28.2% relative discount meets the 20.0% WATCH threshold. | — |
+| `NVDA` | Fabless Accelerators | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.63x) is 26.4% below its historical median (0.85x) across 60+ observations. The 26.4% relative discount meets the 20.0% WATCH threshold. Current EVE cohort-relative ratio (0.45x) is 35.1% below its historical median (0.69x) across 60+ observations. The 35.1% relative discount meets the 20.0% WATCH threshold. | — |
+| `CAT` | Industrial Machinery | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.75x) is 17.4% below its historical median (0.91x) across 60+ observations. The 17.4% relative discount does not meet the 20.0% WATCH threshold; posture remains NEUTRAL. Current EVE cohort-relative ratio (0.70x) is 21.2% below its historical median (0.89x) across 60+ observations. The 21.2% relative discount meets the 20.0% WATCH threshold. | — |
+| `CI` | Managed Care | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.57x) is 9.4% below its historical median (0.63x) across 60+ observations. The 9.4% relative discount does not meet the 20.0% WATCH threshold; posture remains NEUTRAL. Current EVE cohort-relative ratio (0.66x) is 20.9% below its historical median (0.84x) across 60+ observations. The 20.9% relative discount meets the 20.0% WATCH threshold. | — |
+| `CVS` | Managed Care | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.66x) is 9.5% below its historical median (0.73x) across 60+ observations. The 9.5% relative discount does not meet the 20.0% WATCH threshold; posture remains NEUTRAL. Current EVE cohort-relative ratio (0.87x) is 23.7% below its historical median (1.14x) across 60+ observations. The 23.7% relative discount meets the 20.0% WATCH threshold. | — |
+| `BKNG` | Retail & Consumer | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (0.53x) is 20.5% below its historical median (0.66x) across 60+ observations. The 20.5% relative discount meets the 20.0% WATCH threshold. Current EVE cohort-relative ratio (0.73x) is 16.9% below its historical median (0.88x) across 60+ observations. The 16.9% relative discount does not meet the 20.0% WATCH threshold; posture remains NEUTRAL. | — |
+| `NKE` | Retail & Consumer | Discounted vs Historical Cohort Relationship | `WATCH` | Current FPE cohort-relative ratio (1.25x) is 23.6% below its historical median (1.63x) across 60+ observations. The 23.6% relative discount meets the 20.0% WATCH threshold. Current EVE cohort-relative ratio (0.68x) is 27.9% below its historical median (0.95x) across 60+ observations. The 27.9% relative discount meets the 20.0% WATCH threshold. | — |
 
 
 ## 7. AI, Memory, Physical AI (Robotics) & Downstream Power/Cooling Supply Chain
@@ -155,23 +155,23 @@ Tracking valuation multiples and downstream physical dependencies across compute
 
 | Ecosystem Sub-Group | Key Tickers | Avg Forward P/E | Avg EV / EBITDA | Historical Norm (P/E) | Supply Chain & Valuation Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. AI Compute & Accelerators** | `NVDA`, `AMD`, `AVGO`, `TSM` | `15.98x` | `29.39x` | `28.0x` | `Undervalued / Discounted Super-Cycle` |
-| **2. High-Bandwidth Memory (HBM)** | `MU`, `WDC` | `6.33x` | `13.17x` | `16.0x` | `Undervalued / Discounted Super-Cycle` |
-| **3. Physical AI & Robotics** | `TSLA`, `SYM`, `TER`, `ROK`, `ISRG` | `27.14x` | `48.88x` | `30.0x` | `Fairly Valued` |
-| **4. Downstream Power & Grid** | `CEG`, `VST`, `ETN`, `GEV` | `21.73x` | `20.93x` | `22.0x` | `Fairly Valued` |
-| **5. Downstream Datacenter Cooling** | `VRT`, `MOD`, `SMCI` | `15.59x` | `18.80x` | `25.0x` | `Undervalued / Discounted Super-Cycle` |
-| **6. Semiconductor EUV Equipment** | `ASML`, `AMAT`, `LRCX`, `KLAC` | `17.31x` | `22.95x` | `26.0x` | `Undervalued / Discounted Super-Cycle` |
-| **7. Critical Materials & Magnets** | `FCX`, `MP` | `12.65x` | `64.54x` | `18.0x` | `Undervalued / Discounted Super-Cycle` |
+| **1. AI Compute & Accelerators** | `NVDA`, `AMD`, `AVGO`, `TSM` | `15.81x` | `29.61x` | `28.0x` | `Undervalued / Discounted Super-Cycle` |
+| **2. High-Bandwidth Memory (HBM)** | `MU`, `WDC` | `6.20x` | `13.08x` | `16.0x` | `Undervalued / Discounted Super-Cycle` |
+| **3. Physical AI & Robotics** | `TSLA`, `SYM`, `TER`, `ROK`, `ISRG` | `26.82x` | `48.26x` | `30.0x` | `Fairly Valued` |
+| **4. Downstream Power & Grid** | `CEG`, `VST`, `ETN`, `GEV` | `21.70x` | `20.92x` | `22.0x` | `Fairly Valued` |
+| **5. Downstream Datacenter Cooling** | `VRT`, `MOD`, `SMCI` | `15.46x` | `18.88x` | `25.0x` | `Undervalued / Discounted Super-Cycle` |
+| **6. Semiconductor EUV Equipment** | `ASML`, `AMAT`, `LRCX`, `KLAC` | `17.03x` | `23.59x` | `26.0x` | `Undervalued / Discounted Super-Cycle` |
+| **7. Critical Materials & Magnets** | `FCX`, `MP` | `12.53x` | `65.32x` | `18.0x` | `Undervalued / Discounted Super-Cycle` |
 
 ## 8. Market Risk, Volatility & Commodities
 
 | Indicator | Level | Context |
 | :--- | ---: | :--- |
-| CBOE Volatility (VIX) | 15.65 | Low volatility |
-| US Dollar Index (DXY) | 106.43 | 2026-12-28 |
-| S&P 500 Index | 7,418.98 | 2026-12-28 |
-| CNN Fear & Greed Index | 52.66 | Neutral risk-appetite overlay: sentiment is not providing a strong contrarian or caution signal. |
+| CBOE Volatility (VIX) | 15.71 | Low volatility |
+| US Dollar Index (DXY) | 106.74 | 2026-12-29 |
+| S&P 500 Index | 7,388.92 | 2026-12-29 |
+| CNN Fear & Greed Index | 49.86 | Neutral risk-appetite overlay: sentiment is not providing a strong contrarian or caution signal. |
 | Shiller PE Ratio | N/A | Source unavailable. Last observation 2026-11-23. |
-| WTI crude oil | $80.14 | 2026-12-28 |
-| Gold | $3,606.20 | 2026-12-28 |
-| Copper | $5.48 | 2026-12-28 |
+| WTI crude oil | $79.22 | 2026-12-29 |
+| Gold | $3,563.00 | 2026-12-29 |
+| Copper | $5.44 | 2026-12-29 |

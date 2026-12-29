@@ -1,6 +1,22 @@
 [
   {
     "week_id": "2026-W53",
+    "date": "2026-12-29",
+    "start_date": "2026-12-28",
+    "end_date": "2026-12-29",
+    "label": "Dec 28 \u2013 Dec 29, 2026",
+    "trading_days": 2,
+    "path": "digests/weekly_digest_2026-12-29.md",
+    "filename": "weekly_digest_2026-12-29.md",
+    "situation_id": 0,
+    "situation_label": "Situation 0 \u00b7 No actionable macro quadrant",
+    "net_liquidity_change": "$+60.26 B",
+    "sp500_change": "-0.41%",
+    "treasury_10y_change": "+2.0 bps",
+    "hy_oas_change": "-1.0 bps"
+  },
+  {
+    "week_id": "2026-W53",
     "date": "2026-12-28",
     "start_date": "2026-12-28",
     "end_date": "2026-12-28",
