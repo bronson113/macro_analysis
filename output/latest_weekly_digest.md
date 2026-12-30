@@ -1,6 +1,6 @@
-# Weekly Macro Digest (Dec 28 – Dec 29, 2026)
+# Weekly Macro Digest (Dec 28 – Dec 30, 2026)
 
-*Defiant Gatekeeper · 2 captured dates through 2026-12-29*
+*Defiant Gatekeeper · 3 captured dates through 2026-12-30*
 
 > Deterministic outputs are research heuristics, not trade instructions or a validated strategy. WATCH and AVOID indicate research priority only.
 
@@ -13,7 +13,7 @@ The effective fed funds rate less core PCE inflation gives a real policy rate of
 
 | Policy input | Value | Observation |
 | :--- | ---: | :--- |
-| Effective fed funds (DFF) | 4.140% | 2026-12-25 |
+| Effective fed funds (DFF) | 4.140% | 2026-12-28 |
 | Core PCE, year over year | 3.413% | 2026-11-01 |
 | Neutral real rate (HLW r-star) | +1.094% | 2026-07-01 |
 
@@ -41,7 +41,7 @@ Changes use the last reading on or before each calendar cutoff. They do not chan
 | Measure | Window | Direction | Change | Prior date | Prior value |
 | :--- | ---: | :--- | ---: | :--- | ---: |
 | Policy gap | 30d | UNAVAILABLE | UNAVAILABLE | N/A | UNAVAILABLE |
-| Policy gap | 90d | EASING | -0.231 pp | 2026-09-28 | -0.136 pp |
+| Policy gap | 90d | EASING | -0.231 pp | 2026-09-29 | -0.136 pp |
 | Reserve liquidity / GDP | 30d | IMPROVING | +0.076 pp of GDP | 2026-11-18 | 17.718% of GDP |
 | Reserve liquidity / GDP | 90d | DETERIORATING | -0.059 pp of GDP | 2026-09-23 | 17.854% of GDP |
 
@@ -71,8 +71,8 @@ The policy gap is within the neutral band. Both levels must be outside their neu
 - Policy is neutral inside the neutral band
 - Policy 30-day momentum unavailable: no complete historical measurement
 - EFFR-IORB spread flags reserve pressure
-- **Input ages** · DFF 4d, core PCE 58d, r-star 181d, Fed assets 6d, TGA 6d, aligned ON RRP 6d, nominal GDP 181d, EFFR 4d, IORB 0d, SOFR 1d
-- **Five-day funding averages** (2026-12-18 to 2026-12-24) · EFFR − IORB -1.0 bp · SOFR − IORB +3.6 bp
+- **Input ages** · DFF 2d, core PCE 59d, r-star 182d, Fed assets 7d, TGA 7d, aligned ON RRP 7d, nominal GDP 182d, EFFR 2d, IORB 0d, SOFR 1d
+- **Five-day funding averages** (2026-12-21 to 2026-12-28) · EFFR − IORB -1.0 bp · SOFR − IORB +4.4 bp
 - Original release vintages are unverified for policy and liquidity. Historical comparisons may include revisions.
 - **shiller_pe** STALE · Multpl · last observation 2026-11-23 · network
 
@@ -80,32 +80,32 @@ The policy gap is within the neutral band. Both levels must be outside their neu
 
 The quadrant was unchanged across captured dates.
 
-**Situation by date** · 2026-12-28 · 0 → 2026-12-29 · 0
+**Situation by date** · 2026-12-28 · 0 → 2026-12-29 · 0 → 2026-12-30 · 0
 
 ## 2. Weekly Indicator Movements
 
 Changes compare the first and last captured readings. A single observation cannot establish a change. Shiller P/E is omitted because historical snapshots cannot confirm its freshness.
 
-| Indicator | 2026-12-28 | 2026-12-29 | Change |
+| Indicator | 2026-12-28 | 2026-12-30 | Change |
 | :--- | ---: | ---: | ---: |
-| Reserve Liquidity Proxy | $5,824.43B | $5,884.69B | $+60.26B |
+| Reserve Liquidity Proxy | $5,824.43B | $5,884.81B | $+60.38B |
 | Fed assets | $6,749.68B | $6,758.06B | $+8.38B |
 | Treasury General Account | $924.40B | $872.52B | $-51.88B |
-| Overnight reverse repos | $0.85B | $0.85B | $+0.00B |
+| Overnight reverse repos | $0.85B | $0.72B | $-0.13B |
 | 10Y Treasury yield | 5.02% | 5.04% | +2.00 bp |
 | 2Y Treasury yield | 4.85% | 4.85% | +0.00 bp |
-| 10Y − 2Y spread | 0.19 pp | 0.19 pp | +0.00 bp |
-| 10Y real yield proxy | 2.85% | 2.87% | +2.00 bp |
-| High yield OAS | 3.53% | 3.52% | -1.00 bp |
+| 10Y − 2Y spread | 0.19 pp | 0.22 pp | +3.00 bp |
+| 10Y real yield proxy | 2.85% | 2.86% | +1.00 bp |
+| High yield OAS | 3.53% | 3.51% | -2.00 bp |
 | AAA US corporate OAS | 0.46% | 0.46% | +0.00 bp |
-| Chicago Fed ANFCI | N/A | N/A | N/A |
-| S&P 500 | 7,418.98 | 7,388.92 | -0.41% |
-| VIX | 15.65 | 15.71 | +0.06 |
-| US Dollar Index | 106.43 | 106.74 | +0.29% |
-| WTI crude | $79.89 | $79.22 | -0.84% |
-| Gold | $3,603.10 | $3,563.00 | -1.11% |
-| Copper | $5.39 | $5.44 | +0.76% |
-| CNN Fear & Greed | 52.66 | 49.86 | -2.80 |
+| Chicago Fed ANFCI | N/A | -0.48 | N/A |
+| S&P 500 | 7,418.98 | 7,332.93 | -1.16% |
+| VIX | 15.65 | 16.41 | +0.76 |
+| US Dollar Index | 106.43 | 106.95 | +0.49% |
+| WTI crude | $79.89 | $76.89 | -3.76% |
+| Gold | $3,603.10 | $3,529.50 | -2.04% |
+| Copper | $5.39 | $5.48 | +1.49% |
+| CNN Fear & Greed | 52.66 | 45.20 | -7.46 |
 
 ## 3. Reserve Liquidity Proxy Flow
 
@@ -115,14 +115,14 @@ The dollar proxy subtracts the Treasury account and overnight reverse repos from
 
 These headlines provide context only.
 
-- 2026-12-29 · Forex.com · FOMC Minutes Preview: How Many Fed Members Back a January Hike? - Forex.com
-- 2026-12-29 · FXStreet · Euro revisits 21-month low against US Dollar in countdown to FOMC minutes - FXStreet
-- 2026-12-29 · Forex Factory · Will the FOMC Minutes Show Support for 3 Straight Hikes? - Forex Factory
-- 2026-12-29 · CNBC · Morning Call Sheet: Cuba strike, chip export controls and Fed policy risks - CNBC
-- 2026-12-29 · شفق نيوز · Shafaq News..Gold drops 1% on sticky US inflation bets - شفق نيوز
-- 2026-12-29 · Forex.com · Video EURUSD Caught In The Crossfire of ECB and US CPI - Forex.com
-- 2026-12-29 · immigration-analytics.com · Core PCE Inflation Rises to 3.4% in November, a Three-Year High - immigration-analytics.com
-- 2026-12-29 · FinanceFeeds · FX Market Summary: Core PCE 3.4% Keeps Fed Hikes Alive - FinanceFeeds
+- 2026-12-30 · Nasdaq · Buckle Up! Here's How Many Fed Rate Hikes the FOMC, Investors, and Polymarket Are Forecasting in 2027. - Nasdaq
+- 2026-12-30 · www.stonex.com · EURUSD, Gold Forecast: FOMC Was Priced In, US CPI Is Next - www.stonex.com
+- 2026-12-30 · CNBC · Morning Call Sheet: Market outlook, Fed policy and bond yields in 2027 - CNBC
+- 2026-12-30 · CME Group · Crude gives back gains as FOMC minutes loom. - CME Group
+- 2026-12-30 · LBM Journal · Core PCE Inflation Accelerates to Three-Year High - LBM Journal
+- 2026-12-30 · The Globe and Mail · Fed minutes to detail debate over U.S. inflation, longer-term outlook - The Globe and Mail
+- 2026-12-30 · kalkine.ca · US Inflation Stays Hot: Why the Federal Reserve May Keep Interest Rates Higher for Longer - kalkine.ca
+- 2026-12-30 · Outsource Accelerator · U.S. jobless claims’ 4-week average falls to lowest since 1969 - Outsource Accelerator
 
 ## 5. Forward Outlook
 
